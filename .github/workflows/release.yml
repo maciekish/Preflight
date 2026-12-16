@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y lua5.1
-          find Preflight tests -type f -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+          find SwicPreflight tests -type f -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
           lua5.1 tests/check.lua
           python3 -B "$SWICUI_DIR/scripts/test_release.py"
       - name: Build the tagged release
@@ -70,4 +70,4 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Preflight - Always ready ${GITHUB_REF_NAME#v}" --notes-file notes.md "${flags[@]}" \
-            "Preflight-${GITHUB_REF_NAME#v}-forever.zip" release.json
+            "SwicPreflight-${GITHUB_REF_NAME#v}-forever.zip" release.json

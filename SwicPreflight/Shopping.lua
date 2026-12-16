@@ -57,7 +57,7 @@ function P.navigate(row)
     local v = P.nearestVendor(row.vendorItems or (row.id and {row.id}))
     if v then
         local ok, uid = pcall(TomTom.AddWaypoint,TomTom,v.map,v.x,v.y,
-            {title=v.name,from="Preflight",silent=true,persistent=false,crazy=true})
+            {title=v.name,from="SwicPreflight",silent=true,persistent=false,crazy=true})
         if ok and uid then
             -- Adding an existing waypoint returns its handle without changing the arrow.
             if type(uid)=="table" and type(TomTom.SetCrazyArrow)=="function" then

@@ -28,9 +28,11 @@ Click a reminder to change its setting. Use the compact drawer or a floating win
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.2) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract both into `_forever_/Interface/AddOns` as separate folders, then restart the game. SwicUI 1.3.0 or newer is required.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.2) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. SwicUI 1.3.0 or newer is required.
 
-Left-click the compass for the checklist or right-click for settings. Use `/preflight checks` to search settings and `/preflight pack` to edit your pack list.
+Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
+
+Type `/pf` or `/preflight` to open your list. If another addon already uses either command, `/pflight` still works. Left-click the compass for the checklist or right-click for settings. Use `/preflight checks` to search settings and `/preflight pack` to edit your pack list.
 
 Available in English, Deutsch, Español, Français, Polski, Português (BR) and Русский.
 

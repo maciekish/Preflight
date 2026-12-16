@@ -69,22 +69,28 @@ function GetProfessionInfo(id) return "",nil,300,nil,nil,nil,id end
 -- Load the shipping TOCs in dependency order, including the real event handler.
 local dependencies={}
 local title, saved
-for line in io.lines("Preflight/Preflight.toc") do
+for line in io.lines("SwicPreflight/SwicPreflight.toc") do
     title = line:match("^##%s*Title:%s*(.*)") or title
     saved = line:match("^##%s*SavedVariablesPerCharacter:%s*(.*)") or saved
     local required=line:match("^##%s*Dependencies:%s*(.*)") or ""
     for name in required:gmatch("[^,%s]+") do dependencies[name]=true end
 end
 eq(title,"Preflight - Always ready","WoW AddOns display title")
-eq(saved,"PreflightDB","keep existing character settings")
+eq(saved,"SwicPreflightDB","dedicated character settings")
 eq(dependencies.SwicUI,true,"WoW must load SwicUI before Preflight")
 local events,registered={},{}
 function events:SetScript(kind,fn) eq(kind,"OnEvent"); self.dispatch=fn end
 function events:RegisterEvent(name) registered[name]=true end
 function CreateFrame() return events end
-SlashCmdList={}
-local P=wow.loadAddon("Preflight","Preflight")
-eq(SLASH_PREFLIGHT1,"/preflight","keep the short command")
+-- Simulate a second addon that owns the generic name and both of its commands.
+local otherDB, otherHandler, otherAddon = {}, function() end, {}
+PreflightDB, Preflight = otherDB, otherAddon
+SLASH_PREFLIGHT1, SLASH_PREFLIGHT2 = "/preflight", "/pf"
+SlashCmdList={PREFLIGHT=otherHandler}
+local P=wow.loadAddon("SwicPreflight","SwicPreflight")
+eq(SlashCmdList.PREFLIGHT,otherHandler,"do not replace another addon's command")
+eq(SLASH_SWICPREFLIGHT1,"/pflight","distinct command")
+eq(SLASH_SWICPREFLIGHT2,nil,"do not claim generic commands from another addon")
 
 local client = "enUS"
 function GetLocale() return client end
@@ -542,7 +548,7 @@ P.panel=function(_,_,toggle)
         end}
 end
 reset("WARRIOR",1)
-PreflightDB=db
+SwicPreflightDB=db
 fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD"); flush()
 eq(pops,0,"outdoor login")
 eq(displays,1,"initialize drawer bar"); eq(latest.missing,0); eq(shown,false)
@@ -575,18 +581,18 @@ db.enabled.exit=true
 bags[0][1]={999,1}; crossing(true); crossing(false)
 eq(pops,4,"window still opens on exit")
 bags[0][1]=nil; fire("BAG_UPDATE_DELAYED"); flush(); eq(latest.missing,0)
-departing=true; SlashCmdList.PREFLIGHT("")
+departing=true; SlashCmdList.SWICPREFLIGHT("")
 eq(shown,true,"slash reopens during takeoff"); eq(departing,false)
 departing=true; open()
 eq(shown,true,"minimap reopens during takeoff"); eq(departing,false)
-Preflight_Toggle(); eq(shown,false,"toggle still closes normally")
-SlashCmdList.PREFLIGHT("  ChEcKs  "); eq(lastTab,2)
-SlashCmdList.PREFLIGHT("pack"); eq(lastTab,3)
-SlashCmdList.PREFLIGHT("reset"); eq(lastTab,1); eq(resets,1)
-Preflight_Toggle(); eq(shown,false)
+SwicPreflight_Toggle(); eq(shown,false,"toggle still closes normally")
+SlashCmdList.SWICPREFLIGHT("  ChEcKs  "); eq(lastTab,2)
+SlashCmdList.SWICPREFLIGHT("pack"); eq(lastTab,3)
+SlashCmdList.SWICPREFLIGHT("reset"); eq(lastTab,1); eq(resets,1)
+SwicPreflight_Toggle(); eq(shown,false)
 local realPrint,notice=print
 print=function(text) notice=text end
-combat=true; Preflight_Toggle(); combat=false
+combat=true; SwicPreflight_Toggle(); combat=false
 print=realPrint
 eq(notice,"Preflight: Open after combat."); eq(shown,false)
 
@@ -624,4 +630,28 @@ fire("BAG_UPDATE_DELAYED"); fire("PLAYER_LEAVING_WORLD"); flush()
 fire("UNIT_PET","player"); flush(); eq(scans,baseline,"no stale scans during transfer")
 fire("PLAYER_ENTERING_WORLD"); flush()
 eq(scans,baseline+1); eq(pops,5,"same rest state is not a new arrival")
+eq(PreflightDB,otherDB,"do not replace another addon's settings")
+eq(next(otherDB),nil,"leave the other saved table alone")
+eq(Preflight,otherAddon,"keep the other global")
+eq(SLASH_PREFLIGHT1,"/preflight")
+eq(SLASH_PREFLIGHT2,"/pf")
+eq(SlashCmdList.PREFLIGHT,otherHandler)
+-- Exercise clean Forever installs and individually occupied aliases.
+local function checkCommands(long, short)
+    local env = setmetatable({
+        CreateFrame=function() return { SetScript=function() end, RegisterEvent=function() end } end,
+        SlashCmdList={}, SLASH_OTHER1=long, SLASH_OTHER2=short,
+    },{__index=_G})
+    env._G = env
+    setfenv(assert(loadfile("SwicPreflight/Main.lua")),env)("SwicPreflight",P)
+    return env
+end
+local fresh = checkCommands()
+eq(fresh.SLASH_SWICPREFLIGHT1,"/pflight")
+eq(fresh.SLASH_SWICPREFLIGHT2,"/preflight")
+eq(fresh.SLASH_SWICPREFLIGHT3,"/pf")
+local partial = checkCommands(nil,"/PF")
+eq(partial.SLASH_SWICPREFLIGHT2,"/preflight")
+eq(partial.SLASH_SWICPREFLIGHT3,nil)
+eq(checkCommands("/preflight").SLASH_SWICPREFLIGHT2,"/pf")
 print("PASS: "..assertions.." assertions (including all 9 classes x 60 levels)")

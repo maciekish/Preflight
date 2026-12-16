@@ -2,7 +2,7 @@
 local P={}
 SwicUI={scalePercent=function() return 75 end}
 for _,file in ipairs({"Language","Supplies","Inventory","Checklist","Town"}) do
-    assert(loadfile("Preflight/"..file..".lua"))("Preflight",P)
+    assert(loadfile("SwicPreflight/"..file..".lua"))("SwicPreflight",P)
 end
 local bags, db, calls, merchant, bank, tab, combat, targeting, cursor, repairing
 local lockedBank, denied, excluded, pending, afterUse, hunter

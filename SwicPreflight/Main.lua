@@ -83,9 +83,23 @@ local function open(index)
     panel:Display(read(), index or 1, false)
 end
 
-function Preflight_Toggle() open() end
-SLASH_PREFLIGHT1 = "/preflight"
-SlashCmdList.PREFLIGHT = function(text)
+function SwicPreflight_Toggle() open() end
+-- Keep our own command even when another addon already owns a short alias.
+SLASH_SWICPREFLIGHT1 = "/pflight"
+local used = {}
+for key, value in pairs(_G) do
+    if type(key) == "string" and key:match("^SLASH_") and type(value) == "string" then
+        used[value:lower()] = true
+    end
+end
+local index = 2
+for _, alias in ipairs({"/preflight", "/pf"}) do
+    if not used[alias] then
+        _G["SLASH_SWICPREFLIGHT"..index] = alias
+        index = index + 1
+    end
+end
+SlashCmdList.SWICPREFLIGHT = function(text)
     local cmd = text:lower():match("^%s*(.-)%s*$")
     if cmd == "reset" then panel:ResetPosition(); open(1)
     elseif cmd == "pack" then open(3)
@@ -95,8 +109,8 @@ end
 
 events:SetScript("OnEvent", function(_, event, arg)
     if event == "PLAYER_LOGIN" then
-        PreflightDB = P.defaults(PreflightDB or {})
-        db = PreflightDB
+        SwicPreflightDB = P.defaults(SwicPreflightDB or {})
+        db = SwicPreflightDB
         P.setLanguage(db.language)
         panel = P.panel(db, refresh, open)
     elseif event == "PLAYER_LEAVING_WORLD" then

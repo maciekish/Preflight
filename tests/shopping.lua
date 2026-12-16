@@ -4,7 +4,7 @@ function P.vendorUnavailable() return unavailable end
 function P.nearestVendor(ids)
     if ids and ids[1]==17031 then return target end
 end
-assert(loadfile("Preflight/Shopping.lua"))("Preflight",P)
+assert(loadfile("SwicPreflight/Shopping.lua"))("SwicPreflight",P)
 local function tips(id)
     return P.shoppingTips({id=id,on=true})
 end

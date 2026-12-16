@@ -1,5 +1,5 @@
 local _, P = ...
-local media = "Interface\\AddOns\\Preflight\\Media\\"
+local media = "Interface\\AddOns\\SwicPreflight\\Media\\"
 local UI = SwicUI
 local W, ramp = UI.width, UI.ramp
 local gold,mint,white = UI.colors.gold,UI.colors.mint,UI.colors.white

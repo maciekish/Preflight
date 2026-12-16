@@ -5,7 +5,7 @@ for _,key in ipairs(names) do previous[key] = _G[key] end
 local P
 local function reload()
     P = {}
-    assert(loadfile("Preflight/Vendors.lua"))("Preflight", P)
+    assert(loadfile("SwicPreflight/Vendors.lua"))("SwicPreflight", P)
     assert(P.vendorUnavailable()==false)
 end
 reload()
@@ -105,7 +105,7 @@ reads,projections=0,0
 function GetLibQuestieDB(contract, addon, onWarning)
     warn=onWarning
     requests=requests+1
-    assert(contract==6 and addon=="Preflight")
+    assert(contract==6 and addon=="SwicPreflight")
     return db
 end
 player=nil; assert(not nectar())

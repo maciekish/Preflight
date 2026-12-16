@@ -1,5 +1,5 @@
 local _, P = ...
-local media = "Interface\\AddOns\\Preflight\\Media\\"
+local media = "Interface\\AddOns\\SwicPreflight\\Media\\"
 local L, UI = P.L, SwicUI
 local W = UI.width
 local c = UI.colors
@@ -101,10 +101,10 @@ function P.panel(db, refresh, open)
             removeTip=L("Remove from the pack list. Click twice to confirm.")}
     end
     local opts = {
-        id="Preflight", brand="P R E F L I G H T", background=media.."Horizon",
+        id="SwicPreflight", title="Preflight - Always ready", brand="P R E F L I G H T", background=media.."Horizon",
         drawerBackground=media.."DrawerHorizon",
         icon=media.."Compass", minimapTip="Left-click: checklist. Right-click: settings.",
-        closeTip="Close until the next departure. Open again with /preflight.",
+        closeTip="Close until the next departure. Open again with /pflight.",
         tabs={"Checklist","Settings","Pack list"}, translate=L,
         open=open, click=click, describe=describe, remove=remove, waypoint=P.navigate, action=actionClick,
         select=function(i) selectTab(i) end,

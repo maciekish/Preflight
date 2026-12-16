@@ -4,7 +4,7 @@ local row={key="ammo",section="Supplies",on=true}
 local state={ammo=3,level=35,slots=14,ammoStack=200,rounds=2785,
     pending={},items={[2516]={count=2785,ammo=true}},water=1708,drinks=2}
 local P={scan=function() return state end,checklist=function() return {{row}} end}
-assert(loadfile("Preflight/Restock.lua"))("Preflight",P)
+assert(loadfile("SwicPreflight/Restock.lua"))("SwicPreflight",P)
 local combat, money, merchant, limit = false,10000,"merchant1",200
 function InCombatLockdown() return combat end
 function GetMoney() return money end

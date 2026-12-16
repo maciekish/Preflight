@@ -21,7 +21,7 @@ function P.runTownAction() return true end
 local offer
 function P.restock() return offer end
 function P.buySupply(_,_,original) assert(original==offer);orders=orders+1;return true end
-assert(loadfile("Preflight/Actions.lua"))("Preflight",P)
+assert(loadfile("SwicPreflight/Actions.lua"))("SwicPreflight",P)
 local db={enabled={}}
 local gear={on=true,key="repair"}
 local function button(row)

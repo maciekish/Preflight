@@ -2,7 +2,7 @@
 local lib = os.getenv("SWICUI_DIR") or "../SwicUI"
 local wow = dofile(lib.."/tests/wow.lua")
 wow.loadAddon(lib.."/SwicUI","SwicUI")
-local P = wow.loadAddon("Preflight","Preflight","Main.lua")
+local P = wow.loadAddon("SwicPreflight","SwicPreflight","Main.lua")
 local find = wow.find
 local bot = "|cffffffff|Hitem:279950:0|h[Reagent Bot]|h|r"
 local names = {[279950]="Reagent Bot", [4470]="Simple Wood", [4471]="Flint and Tinder"}
@@ -42,7 +42,7 @@ local function setup(drawer, collected, saved, engineering)
     if collected then
         collector = {}
         function collector:Register(name,launcher,store)
-            assert(name == "Preflight" and not self.launcher)
+            assert(name == "SwicPreflight" and not self.launcher)
             self.launcher, self.visible = launcher, not store.hide
         end
         function collector:Show() self.visible = true end
@@ -66,7 +66,7 @@ local function setup(drawer, collected, saved, engineering)
     panel = P.panel(db,refresh,open)
     open(1)
     step(.3)
-    assert(panel:IsShown() and PreflightBar:IsShown() == drawer)
+    assert(panel:IsShown() and SwicPreflightBar:IsShown() == drawer)
 end
 
 local function text(value)
@@ -126,7 +126,7 @@ local function closed()
 end
 local function barButton(x)
     return find(function(f)
-        return f.kind == "Button" and f:GetParent() == PreflightBar and select(4,f:GetPoint()) == x
+        return f.kind == "Button" and f:GetParent() == SwicPreflightBar and select(4,f:GetPoint()) == x
     end)
 end
 local function hover(widget)
@@ -138,14 +138,14 @@ end
 
 local function minimap(collected)
     setup(false,collected)
-    local button = PreflightMinimapButton
+    local button = SwicPreflightMinimapButton
     local function press(key)
         if collected then collector.launcher.OnClick(nil,key) else button:Click(key) end
     end
     if collected then
         assert(not button and collector.launcher.icon:find("Compass"))
         collector.launcher.OnTooltipShow(GameTooltip)
-        assert(GameTooltip:GetText() == "Preflight" and GameTooltip.line)
+        assert(GameTooltip:GetText() == "Preflight - Always ready" and GameTooltip.line)
     else
         hover(button)
         local x,y = Minimap:GetCenter()
@@ -446,7 +446,7 @@ local function scaling()
         slider:Fire("OnMouseUp","LeftButton")
         assert(not slider:GetScript("OnUpdate"))
         assert(db.scalePercent == expected and panel:GetScale() == expected/100)
-        assert(panel:GetScale() == PreflightBar:GetScale())
+        assert(panel:GetScale() == SwicPreflightBar:GetScale())
     end
     for _,scale in ipairs({.64,.85,1,1.25}) do
         UIParent:SetScale(scale)
@@ -468,7 +468,7 @@ end
 
 local function docking(drawer)
     setup(drawer)
-    local frame = drawer and PreflightBar or panel
+    local frame = drawer and SwicPreflightBar or panel
     local grip = drawer and frame or find(function(f)
         return f:GetScript("OnDragStop") and f:GetWidth() == panel:GetWidth()
     end)
@@ -533,7 +533,7 @@ local function departure(drawer,faction)
         return faction
     end
     setup(drawer)
-    local bar = PreflightBar
+    local bar = SwicPreflightBar
     local function complete()
         bags.items[279950].count = 2
         refresh()
@@ -572,7 +572,7 @@ local function departure(drawer,faction)
     assert(panel:GetWidth()==(drawer and 384 or 328) and panel:GetHeight()==(drawer and 66 or 88))
     assert(text("Cleared for takeoff"))
     local mount = find(function(o)
-        return o.texture == "Interface\\AddOns\\Preflight\\Media\\"..(faction=="Horde" and "Wyvern" or "Gryphon")
+        return o.texture == "Interface\\AddOns\\SwicPreflight\\Media\\"..(faction=="Horde" and "Wyvern" or "Gryphon")
     end)
     local start,level = mount:GetCenter()
     local u,v = mount.uv[1],mount.uv[3]
@@ -643,19 +643,19 @@ local function savedDrawer()
     assert(not row("tool10498").data.on)
 
     local sky = find(function(o)
-        return o:GetParent()==PreflightBar and o.texture and o.texture:find("DrawerHorizon",1,true)
+        return o:GetParent()==SwicPreflightBar and o.texture and o.texture:find("DrawerHorizon",1,true)
     end)
-    local count = find(function(o) return o:GetParent()==PreflightBar and o.kind=="FontString" and o:GetText():find(" / ",1,true) end)
-    assert(near(count:GetRight()-PreflightBar:GetLeft(),291))
+    local count = find(function(o) return o:GetParent()==SwicPreflightBar and o.kind=="FontString" and o:GetText():find(" / ",1,true) end)
+    assert(near(count:GetRight()-SwicPreflightBar:GetLeft(),291))
     assert(sky:GetHeight()==42 and sky:GetWidth()==384)
     assert(near(sky.uv[4]-sky.uv[3],42/88) and sky.uv[3]<.5 and sky.uv[4]>.5)
-    PreflightBar:Fire("OnDragStart")
-    PreflightBar:ClearAllPoints()
-    PreflightBar:SetPoint("BOTTOM",UIParent,"BOTTOM",0,0)
-    PreflightBar:Fire("OnDragStop")
+    SwicPreflightBar:Fire("OnDragStart")
+    SwicPreflightBar:ClearAllPoints()
+    SwicPreflightBar:SetPoint("BOTTOM",UIParent,"BOTTOM",0,0)
+    SwicPreflightBar:Fire("OnDragStop")
     assert(db.drawerAnchor == "BOTTOM")
     setup(true,false,db)
-    assert(near(PreflightBar:GetBottom(),0) and near(panel:GetBottom(),PreflightBar:GetTop()))
+    assert(near(SwicPreflightBar:GetBottom(),0) and near(panel:GetBottom(),SwicPreflightBar:GetTop()))
     open(2); assert(not row("tool10498").data.on)
     open(1); absent("tool10498")
     bags.drinks, bags.items[17031].count, bags.items[111] = 5,3,nil
@@ -668,11 +668,11 @@ local function savedDrawer()
         step(.7)
         assert(panel:IsDeparting() and text(P.L("Cleared for takeoff")))
         step(1.75)
-        assert(near(panel:GetBottom(),PreflightBar:GetTop()) and panel:GetHeight()<66)
+        assert(near(panel:GetBottom(),SwicPreflightBar:GetTop()) and panel:GetHeight()<66)
         step(.25)
-        assert(not panel:IsShown() and PreflightBar:IsShown())
+        assert(not panel:IsShown() and SwicPreflightBar:IsShown())
         barButton(343):Click(); step(.3)
-        assert(near(panel:GetBottom(),PreflightBar:GetTop()) and row("p279950").data.ok)
+        assert(near(panel:GetBottom(),SwicPreflightBar:GetTop()) and row("p279950").data.ok)
     end
 end
 

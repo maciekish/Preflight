@@ -1,6 +1,6 @@
 # Preflight guide
 
-Install **SwicUI 1.3.0 or later** and **Preflight** as separate folders inside the client's Interface/AddOns directory. For manual installs, download the [SwicUI Forever ZIP](https://github.com/maciekish/SwicUI/releases/latest) once and enable both addons. Restart the client for a new install. Left-click the gold compass on the minimap to toggle Preflight, or right-click for Settings. Drag to move it. Minimap button collectors may place it in their own menu and control its position. Hide or restore it in **Settings → Display → Minimap button**. The addon compartment and **/preflight** work even if the compass is hidden.
+Install **SwicUI 1.3.0 or later** and **SwicPreflight** as separate folders inside the client's Interface/AddOns directory. For manual installs, download the [SwicUI Forever ZIP](https://github.com/maciekish/SwicUI/releases/latest) once and enable both addons. Restart the client for a new install. Left-click the gold compass on the minimap to toggle Preflight, or right-click for Settings. Drag to move it. Minimap button collectors may place it in their own menu and control its position. Hide or restore it in **Settings → Display → Minimap button**. The addon compartment and **/preflight** work even if the compass is hidden. Use **/pf** for short, or **/pflight** if another addon has claimed a shortcut.
 
 - **Drawer layout** is on by default. Drag the compass bar to move it. The number shows completed / active checks, the gear opens Settings and the chevron expands or folds the list. Only outstanding tasks appear until you finish. As you pack, the drawer retracts toward the bar. Expand a cleared drawer to see the full checklist.
 - **Settings → Display → Drawer layout** switches back to the floating window. Each layout remembers its own position. Release within 5 physical pixels of an edge or 12 of either screen centerline to snap. The drawer opens upward when there is more room above a low bar. Drag **Scale** in the Settings footer and release to apply 65–125% in 5% increments; right-click the rail to reset to 75%. Text and rules snap to the physical pixel grid.
@@ -48,3 +48,12 @@ Run `lua5.1 tests/check.lua` with luac5.1 on PATH and the SwicUI source checkout
 For an in-game check: enter an inn, leave with a shortage, fix it, and leave again. Verify the second exit is quiet. Check dragging at different UI scales, release outside the track, and open a folded profession by clicking a missing tool. Try a weapon swap, call a pet, adjust a target, and reload to check persistence.
 
 References: [Forever UI source](https://github.com/Gethe/wow-ui-source/tree/forever/Interface/AddOns), [Forever item and spell data](https://www.wowhead.com/forever), [tool categories](https://wago.tools/db2/TotemCategory?build=1.60.1.71427).
+
+## Upgrading from beta 1
+
+Only follow these steps if you installed **maciekish’s Forever beta 1**. Skip them for a fresh install. The unrelated Burning Crusade addon also uses the name Preflight.
+
+1. Quit WoW. Back up the Forever client’s AddOns and WTF folders.
+2. Check `Preflight/Preflight.toc` for author `maciekish` and version `0.9.0-beta.1`. Only if both match, move that old folder outside AddOns. Install `SwicPreflight` alongside `SwicUI`.
+3. For each character, open `_forever_/WTF/Account/<account>/<realm>/<character>/SavedVariables`. If `SwicPreflight.lua` does not exist, copy the old `Preflight.lua` to `SwicPreflight.lua`. In the copy only, change the leading assignment from `PreflightDB =` to `SwicPreflightDB =`. Leave the rest unchanged.
+4. Leave account-wide files and other game clients alone. Restart WoW and check your pack list.

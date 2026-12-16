@@ -7,7 +7,7 @@ from cairosvg import svg2png
 from PIL import Image
 
 
-MEDIA = Path(__file__).resolve().parents[1] / "Preflight" / "Media"
+MEDIA = Path(__file__).resolve().parents[1] / "SwicPreflight" / "Media"
 INK = "#211b31"
 
 

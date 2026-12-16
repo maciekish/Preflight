@@ -24,15 +24,15 @@ Hover over a dim action button to see what to buy, bank or sell. At a vendor you
 
 Nothing is bought, sold, repaired or deposited without a click. Prefer a second click? Turn on **Settings → Town → Confirm actions**. Disenchanting is a reminder only.
 
-Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** beside it to mark the nearest known seller on your continent. Both addons are optional. Hover over a dim arrow to see what’s missing.
+Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** beside it to mark the nearest known seller on your continent. If no seller is known for a tradeable supply, the arrow can point to a nearby auctioneer instead. Both addons are optional. Hover over a dim arrow to see what’s missing.
 
 With dual talents, **Settings → Talent build** follows your active build or lets you prepare for another one without switching. Class supplies, pet food and water can have different targets for each build.
 
-Click a reminder to change its setting. Use the compact drawer or a floating window, adjust the scale and hide the minimap button if you prefer.
+Completed tasks get a green check over their game icon. Prefer the original symbols? Turn off **Settings → Display → Task icons**. Click a reminder to change its setting. Use the compact drawer or a floating window, adjust the scale and hide the minimap button if you prefer.
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.3) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.4.0 or newer for themes.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.3) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.4.2 or newer for themes and animated tab changes.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

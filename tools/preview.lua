@@ -12,22 +12,17 @@ function Frame:GetUnboundedStringWidth()
     return measure(self.font, self.fs, self.text, self:GetEffectiveScale()/PixelUtil.GetPixelToUIUnitFactor())
 end
 
-local names = {
-    [1708]="Sweet Nectar", [4470]="Simple Wood", [4471]="Flint and Tinder",
-    [279950]="Reagent Bot", [5956]="Blacksmith Hammer", [6219]="Arclight Spanner",
-    [2901]="Mining Pick", [279960]="Lodestone", [6948]="Hearthstone", [1710]="Greater Healing Potion",
-    [1645]="Moonberry Juice", [8766]="Morning Glory Dew", [3928]="Superior Healing Potion",
-    [13446]="Major Healing Potion", [5633]="Great Rage Potion", [6450]="Silk Bandage",
-    [17056]="Light Feather", [17031]="Rune of Teleportation", [17032]="Rune of Portals",
-    [17030]="Ankh", [17057]="Shiny Fish Scales", [17058]="Fish Oil", [17028]="Holy Candle",
-    [17037]="Hornbeam Seed", [17021]="Wild Berries", [21177]="Symbol of Kings",
-    [17033]="Symbol of Divinity", [6265]="Soul Shard", [5565]="Infernal Stone",
-    [16583]="Demonic Figurine", [5060]="Thieves' Tools", [5140]="Flash Powder",
-    [5530]="Blinding Powder", [6949]="Instant Poison II", [279968]="First Aid Kit",
-    [5175]="Earth Totem", [5176]="Fire Totem", [5177]="Water Totem", [5178]="Air Totem",
-}
 local class
-C_Item = {GetItemInfo=function(id) return assert(names[id],"Missing preview item "..id) end}
+-- Exact Forever item records, with no assumed stock or simulated addons.
+C_Item = {
+    GetItemInfo=function(id)
+        local item=assert(previewItems[id],"Missing preview item "..id)
+        return item.name,nil,1,nil,nil,nil,nil,item.stackSize,nil,item.fileDataID,
+            item.sellPrice,item.classID,item.subclassID,item.bindType
+    end,
+    GetItemIconByID=function(id) return previewItems[id].fileDataID end,
+    GetItemUniquenessByID=function(id) return previewItems[id].maxCount==1 end,
+}
 C_SpellBook = {IsSpellKnown=function() return false end}
 function UnitClass() return class,class end
 function UnitFactionGroup() return "Alliance" end
@@ -93,7 +88,7 @@ local function scene(theme, view, zoom, locale)
     P.setLanguage(locale)
     local drawer = view=="drawer" or view=="bar"
     local db = P.defaults({
-        theme=theme, enabled={drawer=drawer}, hideReady=true,
+        theme=theme, enabled={drawer=drawer}, hideReady=view~="window",
         pack={279950,4470,4471}, targets={p279950=2,p4470=3},
     })
     local bags, panel = inventory(theme,db)

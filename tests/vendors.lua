@@ -21,6 +21,7 @@ local player, faction = {0.4,0.65}, "Alliance"
 local zones = {
     [1429]={"Elwynn Forest",0,0}, [1453]={"Stormwind City",0,0.1},
     [1412]={"Mulgore",1,0}, [300]={"Dungeon",0,0},
+    [1413]={"The Barrens",1,0}, [1433]={"Redridge Mountains",0,0},
 }
 Enum={UIMapType={Zone=3,Dungeon=4}}
 function UnitFactionGroup() return faction end
@@ -28,7 +29,7 @@ function CreateVector2D(x,y)
     return { GetXY=function() return x,y end }
 end
 C_Map={
-    GetBestMapForUnit=function() return player and 1429 end,
+    GetBestMapForUnit=function() return player and (player.map or 1429) end,
     GetPlayerMapPosition=function()
         if player[1] then return CreateVector2D(player[1],player[2]) end
     end,
@@ -56,6 +57,11 @@ local npcs = {
     [6]={"Other zone","AH",{[1519]={{30.1,65}}}},
     [295]={"Innkeeper Farley","A",{[12]={{91,20},{43.77,65.8}}}},
     [465]={"Barkeep Dobbins","A",{[12]={{44,65.69}}}},
+    [8670]={"Auctioneer Chilton","A",{[1519]={{32,65}}}},
+    [8672]={"Auctioneer Leeka","H",{[12]={{40,65}}}},
+    [9858]={"Auctioneer Kresky","AH",{[12]={{70,65}}}},
+    [258878]={"Auctioneer Quickcoin","AH",{[44]={{55,65}},[17]={{50,65}}}},
+    [8661]={"Auctioneer Beardo","AH",{[215]={{72,65}}}},
 }
 local db={
     Item={vendors=function(id)
@@ -64,15 +70,15 @@ local db={
         return merchants[id]
     end},
     Npc={
-        name=function(id) return npcs[id][1] end,
-        friendlyToFaction=function(id) return npcs[id][2] end,
+        name=function(id) return npcs[id] and npcs[id][1] end,
+        friendlyToFaction=function(id) return npcs[id] and npcs[id][2] end,
         spawns=function(id) return npcs[id][3] end,
     },
     Support={Get=function(key)
         assert(key=="ZoneDB")
         return {private={
             areaIdToUiMapId="return {\n [12] = 1429, -- Elwynn\n [1519] = 1453, [215]=1412, [100]=1429, [101]=300, [999]=999 }",
-            areaIdToUiMapIdOverride="return { [100] = 0 }",
+            areaIdToUiMapIdOverride="return { [100] = 0, [17]=1413, [44]=1433 }",
         }}
     end},
 }
@@ -126,12 +132,30 @@ v=P.nearestVendor({1708,159})
 assert(v.name=="Other zone" and v.map==1453 and v.zone=="Stormwind City")
 assert(not P.nearestVendor({1179}),"skip hostile, invalid, hidden, dungeon or other continent")
 assert(not P.vendorUnavailable(),"no suitable vendors is normal")
+local function bandage() return P.nearestVendor({6450},true) end
+assert(not P.nearestVendor({6450}),"auction fallback requires a tradable item")
+assert(bandage() and bandage().auctioneer and bandage().name=="Auctioneer Chilton",
+    "Silk Bandage should route to a friendly auctioneer when there is no seller")
+assert(P.nearestVendor({1708},true).name=="Innkeeper Farley","a real seller beats a closer auctioneer")
+assert(P.nearestVendor({1179},true).auctioneer,"inaccessible sellers cannot block the fallback")
+count=projections
+player={.70,.65}
+assert(bandage().name=="Auctioneer Kresky" and projections==count+1,"recompute nearest, not NPC coordinates")
+player={.55,.65}
+assert(bandage().map==1433)
+faction="Horde"; assert(bandage().map~=1433,"avoid Alliance supply camp")
+player={.50,.65,map=1413}
+assert(bandage().map==1413,"use this continent")
+faction="Alliance"; assert(bandage().name=="Auctioneer Beardo","avoid Horde supply camp")
+player={.4,.65}
 assert(not P.nearestVendor({0}) and not P.nearestVendor({}) and not P.nearestVendor(nil))
 faction="Horde"; assert(nectar().name=="Enemy")
+assert(bandage().name=="Auctioneer Leeka")
 faction="Neutral"; assert(not nectar())
 faction="Alliance"
 assert(not P.nearestVendor({500}) and P.vendorUnavailable(),"database errors must not break the host")
 assert(not nectar(),"cached vendors must not survive a compatibility failure")
+assert(not bandage(),"never fall back to a cached pin from a broken provider")
 reload(); assert(nectar() and not P.vendorUnavailable())
 warn("Test warning",{kind="contract"})
 assert(not P.vendorUnavailable() and nectar(),"advance warning is not a failure")

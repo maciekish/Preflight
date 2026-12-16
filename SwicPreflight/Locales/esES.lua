@@ -1,5 +1,7 @@
 local _, P = ...
 P.translations.esES = {
+    ["Task icons"] = "Iconos de tareas",
+    ["Show game icons with a green check when complete. Turn off for simple marks."] = "Muestra iconos del juego con una marca verde al completar cada tarea. Desactívalo para usar símbolos sencillos.",
     ["Talent build"] = "Configuración de talentos",
     ["Build %d"] = "Configuración %d",
     ["Feral druids skip this by default. Your choice takes priority."] = "Los druidas Ferales omiten esta comprobación por defecto. Tu elección tiene prioridad.",
@@ -197,6 +199,8 @@ P.translations.esES = {
     ["Try a poison vendor."] = "Pregunta a un vendedor de venenos.",
     ["Check the pet diet, then look for a matching food vendor."] = "Mira qué come tu mascota y busca a alguien que lo venda.",
     ["Nearest known vendor: %s"] = "Vendedor conocido más cercano: %s",
+    ["Try the auction house. Listings vary."] = "Prueba en la casa de subastas. La oferta puede variar.",
+    ["Nearest auctioneer: %s\nListings vary."] = "Subastador más cercano: %s\nLa oferta puede variar.",
     ["Set a waypoint to %s"] = "Marcar en el mapa: %s",
     ["Could not set a waypoint."] = "No se pudo marcar el punto en el mapa.",
     ["Vendor locations unavailable. Check for QuestieDB and Preflight updates, then reload."] = "Ubicaciones de vendedores no disponibles. Comprueba si hay actualizaciones de QuestieDB y Preflight y recarga la interfaz.",

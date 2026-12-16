@@ -101,6 +101,7 @@ function P.checklist(s, db)
     end
 
     add("Display", "drawer", L("Drawer layout"), L("Keep a compact bar on screen. Expand it to see remaining checks."), true)
+    add("Display", "taskIcons", L("Task icons"), L("Show game icons with a green check when complete. Turn off for simple marks."), true)
     add("Display", "minimap", L("Minimap button"), L("Left-click: checklist. Right-click: settings."), true)
     add("Display", "exit", L("Show on leaving rest"), L("Open when the resting Zzz disappears. Waits for combat to end."), true)
     add("Display", "enter", L("Show on entering rest"), L("Also open in town or when logging in rested."), false)
@@ -126,6 +127,8 @@ function P.checklist(s, db)
     local loose = add("Supplies", "loose", L("Use a fixed ammo target"), L("Set a fixed target instead of using quiver or pouch capacity."), false, 200)
     local wrong = add("Supplies", "wrongAmmo", L("Wrong ammo type in bags"),
         L("Flag arrows carried with a gun or shot carried with a bow or crossbow, even if the refill check is off."), true)
+    ammo.iconItem = arrows and 2512 or 2516
+    wrong.iconItem = arrows and 2516 or 2512
     wrong.search = L("Arrows").." "..L("Shot")
     local loading = next(s.pending) ~= nil
     if s.ammo and not loading then
@@ -219,6 +222,7 @@ function P.checklist(s, db)
             local n, candidates = 0, {}
             for id, v in pairs(s.items) do
                 if v.edible then
+                    if not food.iconItem or id<food.iconItem then food.iconItem=id end
                     n = n + v.count
                     if v.reagent and not keep[id] then candidates[#candidates+1] = id end
                 end
@@ -239,6 +243,7 @@ function P.checklist(s, db)
     local gearNames = {}
     for id, v in pairs(s.items) do
         if v.wrongAmmo and v.count > 0 then
+            if wrongCount==0 or id<wrong.iconItem then wrong.iconItem=id end
             wrongCount = wrongCount + v.count
             leftovers[#leftovers+1] = v.count.."x "..v.name
         end

@@ -1,9 +1,17 @@
 # Previewing Preflight
 
-These are offline simulations, not in-game captures. The renderer loads both
+These are simulations, not in-game captures. The renderer loads both
 addons in TOC order under Lua 5.1, using SwicUI's test frames. It runs the
 real checklist and panel code with synthetic bags and character data. No WoW
-account, SavedVariables, game files, desktop session or system fonts are used.
+account, SavedVariables, local game files, desktop session or system fonts are used.
+The first render fetches only the required 56 px JPEGs from Blizzard's
+render.worldofwarcraft.com. Subsequent renders use the verified cache in
+~/.cache/preflight-icons (override with PREFLIGHT_ICON_CACHE). No icons are
+distributed with either addon. When adding a sample item, use the Forever
+Item and ItemSparse records (baseline 1.60.1.71427) and resolve its FileDataID
+with the WoW community listfile. Put its lowercase basename, item properties
+and SHA-256 of the reviewed JPEG in tools/preview-items.json. The renderer
+rejects unrecognized or changed images. The game uses the live item API.
 
 ## Rebuild the gallery
 

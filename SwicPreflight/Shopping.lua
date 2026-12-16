@@ -27,25 +27,48 @@ local function installTip(addons)
     return L("Install or enable %s for vendor waypoints.",addons)
 end
 
+-- A missing item has no bag slot for IsSellItemValid. Limit auction hints
+-- to ordinary unbound supplies; skip gear, quest items and conjured goods.
+local supplyClasses = {[0]=true,[5]=true,[6]=true,[7]=true,[15]=true}
+local function tradable(id)
+    local name, _, _, _, _, _, _, stack, _, _, price, class, _, bind = C_Item.GetItemInfo(id)
+    if not name or type(stack) ~= "number" or type(price) ~= "number" then
+        P.loadingNames[id] = true
+        return false
+    end
+    if bind ~= 0 or not supplyClasses[class] or stack <= 1 or price <= 0
+        or not C_Item.GetItemUniquenessByID then return false end
+    local ok, unique, _, limit = pcall(C_Item.GetItemUniquenessByID,id)
+    return ok and unique == false and (not limit or limit == 0)
+end
+
+local function destination(row)
+    local ids = row.vendorItems or (row.id and {row.id})
+    if not ids or not ids[1] then return end
+    local auction = tradable(ids[1])
+    return P.nearestVendor(ids,auction), ids[1], auction
+end
+
 function P.shoppingTips(row)
     if row.ok or not row.on then return end
-    local ids = row.vendorItems or (row.id and {row.id})
-    local hint = ids and P.vendorHint(ids[1])
+    local vendor, id, auction = destination(row)
+    local hint = id and P.vendorHint(id)
     local info = hint and L(hint) or row.vendorHint
-    local vendor = ids and P.nearestVendor(ids)
     if not vendor then
-        if ids and P.vendorUnavailable() then
+        if auction and not info then info = L("Try the auction house. Listings vary.") end
+        if id and P.vendorUnavailable() then
             local warning = L("Vendor locations unavailable. Check for QuestieDB and Preflight updates, then reload.")
             return info and info.."\n\n"..warning or warning
         end
-        if ids and hint and not GetLibQuestieDB then
+        if (hint or auction) and not GetLibQuestieDB then
             return info, installTip(canNavigate() and "QuestieDB" or "QuestieDB + TomTom"), true
         end
-        if hint and not canNavigate() then return info, installTip("TomTom"), true end
+        if (hint or auction) and not canNavigate() then return info, installTip("TomTom"), true end
         return info
     end
     local location = vendor.name.." ("..vendor.zone..", "..("%.1f, %.1f"):format(vendor.x*100,vendor.y*100)..")"
-    local nearest = L("Nearest known vendor: %s",location)
+    local nearest = vendor.auctioneer and L("Nearest auctioneer: %s\nListings vary.",location)
+        or L("Nearest known vendor: %s",location)
     info = info and info.."\n"..nearest or nearest
     if not canNavigate() then return info, installTip("TomTom"), true end
     return info, L("Set a waypoint to %s",location)
@@ -54,7 +77,7 @@ end
 function P.navigate(row)
     if not row.on or row.ok or not canNavigate() then return end
     -- The player may have moved since the list was opened.
-    local v = P.nearestVendor(row.vendorItems or (row.id and {row.id}))
+    local v = destination(row)
     if v then
         local ok, uid = pcall(TomTom.AddWaypoint,TomTom,v.map,v.x,v.y,
             {title=v.name,from="SwicPreflight",silent=true,persistent=false,crazy=true})

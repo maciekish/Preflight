@@ -1,5 +1,7 @@
 local _, P = ...
 P.translations.frFR = {
+    ["Task icons"] = "Icônes des tâches",
+    ["Show game icons with a green check when complete. Turn off for simple marks."] = "Affiche les icônes du jeu avec une coche verte pour les tâches terminées. Désactivez cette option pour retrouver les symboles simples.",
     ["Talent build"] = "Configuration de talents",
     ["Build %d"] = "Configuration %d",
     ["Feral druids skip this by default. Your choice takes priority."] = "Ce contrôle est désactivé par défaut pour les druides Farouches. Votre choix prévaut.",
@@ -197,6 +199,8 @@ P.translations.frFR = {
     ["Try a poison vendor."] = "Demandez à un marchand de poisons.",
     ["Check the pet diet, then look for a matching food vendor."] = "Vérifiez ce que mange votre familier, puis cherchez un marchand qui en vend.",
     ["Nearest known vendor: %s"] = "Marchand connu le plus proche : %s",
+    ["Try the auction house. Listings vary."] = "Essayez l’hôtel des ventes. Les offres varient.",
+    ["Nearest auctioneer: %s\nListings vary."] = "Commissaire-priseur le plus proche : %s\nLes offres varient.",
     ["Set a waypoint to %s"] = "Placer un repère sur la carte : %s",
     ["Could not set a waypoint."] = "Impossible de placer un repère sur la carte.",
     ["Vendor locations unavailable. Check for QuestieDB and Preflight updates, then reload."] = "Positions des marchands indisponibles. Vérifiez les mises à jour de QuestieDB et de Preflight, puis rechargez l’interface.",

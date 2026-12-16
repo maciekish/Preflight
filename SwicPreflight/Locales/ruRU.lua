@@ -1,5 +1,7 @@
 local _, P = ...
 P.translations.ruRU = {
+    ["Task icons"] = "Значки задач",
+    ["Show game icons with a green check when complete. Turn off for simple marks."] = "Показывать игровые значки с зелёной галочкой для выполненных задач. Отключите, чтобы вернуть простые отметки.",
     ["Talent build"] = "Набор талантов",
     ["Build %d"] = "Набор %d",
     ["Feral druids skip this by default. Your choice takes priority."] = "У друидов со специализацией «Сила зверя» эта проверка по умолчанию отключена. Ваш выбор важнее.",
@@ -197,6 +199,8 @@ P.translations.ruRU = {
     ["Try a poison vendor."] = "Спросите у продавца ядов.",
     ["Check the pet diet, then look for a matching food vendor."] = "Узнайте, что ест питомец, и найдите продавца подходящей еды.",
     ["Nearest known vendor: %s"] = "Ближайший известный торговец: %s",
+    ["Try the auction house. Listings vary."] = "Поищите на аукционе. Предмет может быть не в продаже.",
+    ["Nearest auctioneer: %s\nListings vary."] = "Ближайший аукционист: %s\nПредмет может быть не в продаже.",
     ["Set a waypoint to %s"] = "Отметить на карте: %s",
     ["Could not set a waypoint."] = "Не удалось поставить метку на карте.",
     ["Vendor locations unavailable. Check for QuestieDB and Preflight updates, then reload."] = "Координаты торговцев недоступны. Проверьте обновления QuestieDB и Preflight и перезагрузите интерфейс.",

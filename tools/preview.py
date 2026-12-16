@@ -1,11 +1,14 @@
 """Draw the addon's actual Lua layout against the offline WoW frame mock."""
 import argparse
+import hashlib
+import json
 import math
 import os
 import re
 import sys
 from functools import lru_cache
 from pathlib import Path
+from urllib.request import urlopen
 
 from lupa.lua51 import LuaRuntime
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -15,6 +18,40 @@ ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = Path(os.environ.get("SWICUI_DIR", ROOT.parent / "SwicUI")).resolve()
 LAYERS = {"BACKGROUND": 0, "BORDER": 1, "ARTWORK": 2, "OVERLAY": 3}
 VIEWS = ("drawer", "bar", "window", "settings", "pack", "selector")
+
+
+MANIFEST = json.loads(Path(__file__).with_name("preview-items.json").read_text(encoding="utf-8"))
+ITEMS = {int(k): v for k, v in MANIFEST["items"].items()}
+NAMES = {row["fileDataID"]: row["icon"] for row in ITEMS.values()}
+CACHE = Path(os.getenv("PREFLIGHT_ICON_CACHE", Path.home() / ".cache" / "preflight-icons"))
+
+
+@lru_cache(maxsize=128)
+def icon(name):
+    if not re.fullmatch(r"[a-z0-9_]+", name):
+        raise ValueError(f"Invalid icon name: {name}")
+    digest = MANIFEST["sha256"][name]
+    path = CACHE / (name + ".jpg")
+    if path.exists():
+        data = path.read_bytes()
+    else:
+        url = f"https://render.worldofwarcraft.com/us/icons/56/{name}.jpg"
+        with urlopen(url, timeout=15) as response:
+            data = response.read(65536)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Unexpected preview artwork for {name}. Verify before updating its hash.")
+    if not path.exists():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return path
+
+
+def texture_file(name):
+    if isinstance(name, int):
+        return icon(NAMES[name])
+    if name.lower().startswith("interface\\icons\\"):
+        return icon(name.split("\\")[-1].lower())
+    return asset(name).with_suffix(".tga")
 
 
 def asset(name):
@@ -41,7 +78,7 @@ def rgba(values, opacity=1):
 def texture(frame, size, alpha):
     if frame.color is not None:
         return Image.new("RGBA", size, rgba(frame.color, alpha))
-    with Image.open(asset(frame.texture).with_suffix(".tga")) as source:
+    with Image.open(texture_file(frame.texture)) as source:
         if frame.uv is not None:
             u, v, top, bottom = (frame.uv[i] for i in range(1, 5))
             source = source.crop((round(source.width * u), round(source.height * top),
@@ -132,6 +169,7 @@ def main():
         parser.error("--zoom must be between 1 and 4")
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.globals().measure = measure
+    lua.globals().previewItems = lua.table_from(ITEMS, recursive=True)
     code = Path(__file__).with_suffix(".lua").read_text(encoding="utf-8")
     themes, scene = lua.execute(code, str(ROOT), str(LIBRARY))
     requested = {name.lower() for name in args.theme or []}

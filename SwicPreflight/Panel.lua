@@ -2,6 +2,28 @@ local _, P = ...
 local media = "Interface\\AddOns\\SwicPreflight\\Media\\"
 local L, UI = P.L, SwicUI
 
+-- Native textures come from the player's client. Item art follows the
+-- actual tier, independent of the UI locale or any auction listings.
+local taskIcons = {
+    repair="Trade_BlackSmithing", bank="INV_Box_01", junk="INV_Misc_Coin_01",
+    space="INV_Misc_Bag_10", disenchant="INV_Misc_Gem_Amethyst_01",
+    food="INV_Misc_Food_14", foodSlots="INV_Misc_Food_15",
+    camping="Spell_Fire_Fire", kits="Spell_Fire_Fire",
+    ammo="INV_Misc_Ammo_Arrow_01", wrongAmmo="INV_Misc_Ammo_Bullet_02",
+    water="INV_Drink_07", Tools="INV_Misc_EngGizmos_15",
+}
+local function taskPicture(row)
+    local id = row.iconItem or row.id or (row.vendorItems and row.vendorItems[1])
+    local file = id and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+    if file and file~=0 then return file end
+    if row.key=="ammo" or row.key=="wrongAmmo" then
+        return "Interface\\Icons\\"..taskIcons[id==2512 and "ammo" or "wrongAmmo"]
+    end
+    local path = taskIcons[row.key] or taskIcons[row.section] or
+        (not row.key and "INV_Misc_PocketWatch_01" or "INV_Misc_Bag_08")
+    return "Interface\\Icons\\"..path
+end
+
 -- Names are player-entered text, not WoW markup or stable identifiers.
 local function talentOptions(builds, selected)
     local note = L("Only affects this checklist. Your active talents stay unchanged.")
@@ -27,6 +49,31 @@ local function talentOptions(builds, selected)
         if build.active then auto.detail, auto.tip = name, row.tip end
     end
     return options
+end
+
+-- Keep the artwork catalog and its preview numbering stable. Sort only
+-- the picker, never the localized display strings or the shared registry.
+local function themeOptions(chosen, follow, classTheme)
+    local general, special = {}, {}
+    for _,theme in ipairs(UI.themes) do
+        local row = {theme=theme, label=L(theme.name), search=theme.name,
+            on=not (classTheme and follow) and chosen==theme.id}
+        if theme.id:match("^[A-Z]+$") or theme.id=="alliance" or theme.id=="horde" then
+            special[theme.id] = row
+        else
+            general[#general+1] = row
+        end
+    end
+    general[#general+1] = special.alliance
+    general[#general+1] = special.horde
+    if classTheme then
+        general[#general+1] = {theme=classTheme, classTheme=true, label=L("Match my class"),
+            on=follow, search=L(classTheme.name)}
+    end
+    for _,token in ipairs({"DRUID","HUNTER","MAGE","PALADIN","PRIEST","ROGUE","SHAMAN","WARLOCK","WARRIOR"}) do
+        general[#general+1] = special[token]
+    end
+    return general
 end
 
 function P.panel(db, refresh, open)
@@ -133,6 +180,7 @@ function P.panel(db, refresh, open)
                 end
             end
             return {infoTip=info, waypointTip=waypoint, waypointDisabled=disabled,
+                texture=db.enabled.taskIcons~=false and taskPicture(row) or nil, complete=row.ok,
                 actionIcon=icon, actionTip=tip, actionDisabled=inactive,
                 icon=row.ok and "C" or "A", color=row.ok and colors.mint or colors.amber, value=row.saleTotal and row.saleTotal>0 and C_CurrencyInfo.GetCoinTextureString(row.saleTotal) or row.value,
                 detail=sub, detailWidth=row.key == "camping" and 226 or nil}
@@ -210,7 +258,7 @@ function P.panel(db, refresh, open)
     end
 
     draw = function(shrinking)
-        f:Restore()
+        local transition = f:Restore()
         local compact = drawer and tab == 1
         if tab==1 then
             for _,row in ipairs(model[1]) do
@@ -232,15 +280,7 @@ function P.panel(db, refresh, open)
                     rows=talentOptions(model.builds,db.talentBuild)})
             end
             if f.SetTheme and UI.themes then
-                local themes = {}
-                if classTheme then
-                    themes[1] = {theme=classTheme, classTheme=true, label=L("Match my class"),
-                        on=db.classTheme, search=L(classTheme.name)}
-                end
-                for _,theme in ipairs(UI.themes) do
-                    themes[#themes+1] = {theme=theme, label=L(theme.name), search=theme.name,
-                        on=not (classTheme and db.classTheme) and f.theme.id==theme.id}
-                end
+                local themes = themeOptions(f.theme.id,db.classTheme,classTheme)
                 table.insert(groups,2,{key="Theme", name="Theme", rows=themes})
             end
         end
@@ -263,13 +303,21 @@ function P.panel(db, refresh, open)
             (model.total == 0 and "Turn on a check to get started" or "Cleared for departure"))
         local folds = db.collapsed
         if tab == 1 then folds = automatic and reminderFolds or db.checklistCollapsed end
-        f:Render(groups,{compact=compact, shrinking=shrinking, start=start, folds=folds,
+        f:Render(groups,{compact=compact, wholeRows=tab==1, shrinking=shrinking, start=start, folds=folds,
             flat=tab == 3, empty=empty, jump=jump, jumpGroup=jumpGroup})
+        if transition and not shrinking then f:Reveal(transition) end
         jump, jumpGroup = nil, nil
     end
 
     selectTab = function(index, key, auto)
-        f:Restore()
+        local from
+        if drawer and f.Reveal then
+            if f:IsShown() then
+                if tab~=index or f:IsClosing() or f:IsDeparting() then from=f:GetHeight() end
+            elseif index~=1 then from=0 end
+        end
+        local interrupted = f:Restore()
+        from = from or interrupted
         f:ResetSearch()
         automatic = auto
         db.collapsed.Language = true
@@ -295,6 +343,7 @@ function P.panel(db, refresh, open)
             end
         end
         draw()
+        if from then f:Reveal(from) end
     end
     submit = function()
         local id, result = P.parse(link:GetText(),quantity:GetText())

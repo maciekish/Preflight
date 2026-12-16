@@ -104,6 +104,7 @@ local function inline(key,group)
     return editor.box
 end
 local function edit(key,group)
+    step(.25) -- Measure the stable viewport, not the preceding tab change.
     local target = row(key,group)
     local list = panel.viewport
     local height,top,offset = list:GetHeight(), list:GetTop(), list:GetVerticalScroll()
@@ -631,6 +632,113 @@ local function departure(drawer,faction)
     UnitFactionGroup = previous
 end
 
+local function taskIcons()
+    setup(false)
+    if not panel.theme or not panel.theme.sizes.badgeCheck then return end
+    local before=C_Item.GetItemIconByID
+    C_Item.GetItemIconByID=function(id) return id~=17031 and 100000+id or nil end
+    bags.ammo,bags.slots,bags.ammoStack,bags.rounds=3,14,200,0
+    refresh()
+    local function art(key,expected,done)
+        local r=row(key)
+        assert(r.picture and r.picture:IsShown() and r.picture:GetTexture()==expected,key)
+        assert(r.tick:IsShown()==done and r.disk:IsShown()==done and not r.icon:IsShown(),key)
+    end
+    art("repair","Interface\\Icons\\Trade_BlackSmithing",true)
+    art("bank","Interface\\Icons\\INV_Box_01",false)
+    art("ammo",102516,false)
+    art("wrongAmmo",102512,true)
+    art("water",108766,false)
+    art("i17031","Interface\\Icons\\INV_Misc_Bag_08",false)
+    art("i17032",117032,true)
+    bags.ammo=2;bags.rounds=2800;bags.drinks=5; refresh()
+    art("ammo",102512,true);art("wrongAmmo",102516,true);art("water",108766,true)
+    open(2);assert(row("taskIcons").data.on)
+    row("taskIcons"):Click();assert(db.enabled.taskIcons==false)
+    open(1)
+    assert(row("water").icon:GetText()=="C" and row("bank").icon:GetText()=="A")
+    assert(row("bank").icon:IsShown() and not row("bank").picture:IsShown() and not row("water").tick:IsShown())
+    setup(false,false,db);assert(row("water").icon:IsShown())
+    open(2);row("taskIcons"):Click();open(1)
+    art("water",108766,false)
+    bags.class,bags.diet="HUNTER","Meat"
+    bags.items[3770]={count=2,edible=true}
+    bags.ammo,bags.slots,bags.ammoStack,bags.rounds=3,14,200,0
+    bags.items[11285]={name="Arrows",count=20,wrongAmmo=true}
+    refresh()
+    art("food",103770,true)
+    art("wrongAmmo",111285,false)
+    C_Item.GetItemIconByID=before
+end
+
+local function settingsMotion()
+    for _,bottom in ipairs({false,true}) do
+        setup(true)
+        if not panel.Reveal then return end -- legacy library during a partial update
+        if bottom then
+            db.drawerAnchor,db.drawerY="BOTTOM",0
+            panel:SetDrawer(true)
+        end
+        local bar=SwicPreflightBar
+        local function checkEdge()
+            if bottom then assert(near(panel:GetBottom(),bar:GetTop()))
+            else assert(near(panel:GetTop(),bar:GetBottom())) end
+        end
+        local first=panel:GetHeight()
+        local gear=barButton(302)
+        gear:Click()
+        assert(panel:GetHeight()==first and panel.body:GetAlpha()<.1,"gear must not pop in the tab strip")
+        step(.09)
+        local middle=panel:GetHeight()
+        assert(middle>first and panel.body:GetAlpha()>.1 and panel.body:GetAlpha()<1)
+        checkEdge()
+        step(.2)
+        local final=panel:GetHeight()
+        assert(final>middle and not panel:GetScript("OnUpdate") and panel.body:GetAlpha()==1)
+        assert(row("drawer"))
+        checkEdge()
+        click("Checklist")
+        assert(panel:GetHeight()==final)
+        step(.08)
+        assert(panel:GetHeight()<final and panel:GetHeight()>first)
+        step(.2)
+        assert(near(panel:GetHeight(),first) and panel.body:GetAlpha()==1)
+        panel:Hide()
+        gear:Click()
+        assert(panel:IsShown() and panel:GetHeight()<=1 and panel.body:GetAlpha()==0)
+        step(.08)
+        assert(panel:GetHeight()>1 and panel:GetHeight()<final)
+        checkEdge()
+        local midH,midA=panel:GetHeight(),panel.body:GetAlpha()
+        gear:Click()
+        assert(near(panel:GetHeight(),midH) and near(panel.body:GetAlpha(),midA),"repeat click must not skip reveal")
+        barButton(343):Click(); step(.06)
+        assert(near(panel.body:GetHeight(),final) and near(panel.body:GetAlpha(),midA),"clip without moving footer over rows")
+        local partial=panel:GetHeight()
+        gear:Click()
+        assert(near(panel:GetHeight(),partial),"reverse from the current height")
+        step(.28)
+        assert(near(panel:GetHeight(),final) and panel.body:GetAlpha()==1)
+        panel:Hide(); gear:Click(); step(.06)
+        local during,fade=panel:GetHeight(),panel.body:GetAlpha()
+        refresh()
+        assert(near(panel:GetHeight(),during) and near(panel.body:GetAlpha(),fade),"bag refresh interrupted the page")
+        step(.3)
+        assert(near(panel:GetHeight(),final) and not panel:GetScript("OnUpdate"))
+        assert(panel.body:GetAlpha()==1 and not panel.clip)
+        panel:Hide(); gear:Click(); step(.1)
+        local beforeFold=panel:GetHeight()
+        find(function(widget) return widget.section=="Theme" end):Click()
+        assert(near(panel:GetHeight(),beforeFold),"fold must not skip the active transition")
+        step(.035)
+        assert(panel:GetHeight()>beforeFold and panel:GetHeight()<final)
+        step(.32)
+        assert(near(panel:GetHeight(),final) and not panel:GetScript("OnUpdate"))
+        panel:Hide(); gear:Click(); panel:Hide()
+        assert(not panel:GetScript("OnUpdate") and panel.body:GetAlpha()==1)
+    end
+end
+
 local function savedDrawer()
     setup(true,false,nil,170)
     if panel.SetTheme then
@@ -705,6 +813,18 @@ local function themes(drawer)
             return o.data and o.data.theme and o.data.theme.id == id and not o.data.classTheme
         end)
     end
+    local order = {"default","citadel","ember","parchment","alliance","horde","auto",
+        "DRUID","HUNTER","MAGE","PALADIN","PRIEST","ROGUE","SHAMAN","WARLOCK","WARRIOR"}
+    for _,lang in ipairs(P.languages) do
+        P.setLanguage(lang[1]); refresh(); step(.3)
+        local last
+        for _,id in ipairs(order) do
+            local entry = id=="auto" and find(function(o) return o.data and o.data.classTheme end) or option(id)
+            assert(not last or entry:GetTop()<last, "Theme order: "..lang[1].." "..id)
+            last = entry:GetTop()
+        end
+    end
+    P.setLanguage("enUS");refresh()
     assert(option("default").data.on and not option("MAGE").data.on)
     assert(option("alliance").data.label == "Alliance" and option("horde").data.label == "Horde")
     db.collapsed.Tradeskill = true
@@ -983,6 +1103,8 @@ minimap(false)
 packList()
 settings()
 drawerEditing()
+settingsMotion()
+taskIcons()
 scrolling()
 scaling()
 for _,drawer in ipairs({false,true}) do

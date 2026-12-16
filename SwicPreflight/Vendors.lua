@@ -30,6 +30,16 @@ end
 local byItem, byNpc = {}, {}
 local factions = {Alliance="A", Horde="H"}
 
+-- Forever 1.60.1 auctioneers. Resolve names, factions and actual spawn
+-- points through QuestieDB, without scanning every NPC at login.
+local auctioneers = {
+    8670,8719,15659, 8671,8720,9859, 8669,8723,15678,15679, -- Alliance capitals
+    8673,8724,9856, 8674,8722, 8672,8721,15675,15676,15682,15683,15684,15686, -- Horde
+    8661,9857,9858,15677,15681,257037,258878, -- neutral towns and supply camps
+}
+-- Quickcoin is neutral, but the Barrens and Redridge supply camps are not.
+local campFaction = {[17]="H", [44]="A"}
+
 -- QuestieDB contract 6 stores these tables as source strings. Read only the
 -- numeric pairs, never execute addon data. An override of zero hides an area.
 local function areaMaps(lib)
@@ -80,7 +90,8 @@ local function locations(id)
                 for _,point in ipairs(array(points)) do
                     local spot = project(map, info.name, point)
                     if spot then
-                        spot.side, spot.name = side, name
+                        spot.side = id==258878 and campFaction[area] or side
+                        spot.name = name
                         result[#result+1] = spot
                     end
                 end
@@ -112,18 +123,11 @@ local function position()
     return side,continent,pos:GetXY()
 end
 
-local function nearest(ids, side, continent, x, y)
-    if not db then
-        local lib = assert(GetLibQuestieDB(6,addon,warning))
-        assert(type(lib.Item.vendors) == "function" and type(lib.Npc.name) == "function"
-            and type(lib.Npc.spawns) == "function" and type(lib.Npc.friendlyToFaction) == "function")
-        maps = areaMaps(lib)
-        db = lib
-    end
+local function closest(ids, resolve, side, continent, x, y)
     -- Recompute distance from the current position, not from the last bag event.
     local target, best = nil, math.huge
-    for _,item in ipairs(ids) do
-        for _,spot in ipairs(sellers(item)) do
+    for _,id in ipairs(ids) do
+        for _,spot in ipairs(resolve(id)) do
             if spot.continent == continent and (spot.side == side or spot.side == "AH") then
                 local distance = (spot.wx-x)^2 + (spot.wy-y)^2
                 if distance < best then target,best = spot,distance end
@@ -135,7 +139,22 @@ local function nearest(ids, side, continent, x, y)
     end
 end
 
-function P.nearestVendor(ids)
+local function nearest(ids, allowAuction, side, continent, x, y)
+    if not db then
+        local lib = assert(GetLibQuestieDB(6,addon,warning))
+        assert(type(lib.Item.vendors) == "function" and type(lib.Npc.name) == "function"
+            and type(lib.Npc.spawns) == "function" and type(lib.Npc.friendlyToFaction) == "function")
+        maps = areaMaps(lib)
+        db = lib
+    end
+    local vendor = closest(ids,sellers,side,continent,x,y)
+    if vendor or not allowAuction then return vendor end
+    local auctioneer = closest(auctioneers,locations,side,continent,x,y)
+    if auctioneer then auctioneer.auctioneer = true end
+    return auctioneer
+end
+
+function P.nearestVendor(ids, allowAuction)
     if unavailable or not ids or not ids[1] then return end
     if not GetLibQuestieDB then
         if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("QuestieDB") then
@@ -147,7 +166,7 @@ function P.nearestVendor(ids)
     local ready,side,continent,x,y = pcall(position)
     if not ready or not side then return end
     -- Do not keep invoking a broken provider every time the list redraws.
-    local ok,target = pcall(nearest,ids,side,continent,x,y)
+    local ok,target = pcall(nearest,ids,allowAuction,side,continent,x,y)
     if not ok then unavailable = true end
     if not unavailable then return target end
 end

@@ -180,6 +180,7 @@ function P.supplies(s, item, group, packed, enabled)
         local row = group("Tools", "rod", P.itemName(rods[i]), {unpack(rods,i)},
             L("Enchanting. Higher runed rods also count."))
         row.setting = L("Enchanting rod")
+        row.iconItem = rods[i]
         trade(row,333)
     end
     -- Gathering without a required tool (Herbalism) deliberately has no alert.
@@ -194,6 +195,7 @@ function P.supplies(s, item, group, packed, enabled)
             local row = group("Tools", "transmute", P.itemName(9149), stones,
                 L("Philosopher's Stone or Alchemist's Stone."))
             row.setting = L("Transmutation stone")
+            row.iconItem = stones[1]
             trade(row,171)
         end
         for _, id in ipairs({3371,3372,8925,18256}) do

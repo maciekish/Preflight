@@ -1,0 +1,272 @@
+local _, P = ...
+local media = "Interface\\AddOns\\Preflight\\Media\\"
+local L, UI = P.L, SwicUI
+local W = UI.width
+local c = UI.colors
+local gold,mint,amber,dim = c.gold,c.mint,c.amber,c.dim
+
+function P.panel(db, refresh, open)
+    local tab, model, drawer = 1, nil, db.enabled.drawer ~= false
+    local jump, jumpGroup, reminderFolds, armed
+    local deleting, automatic, reveal, confirming
+    local f, draw, selectTab, submit, clear, showMinimap, link, quantity, hint
+    local function toggle(row)
+        automatic = false
+        db.enabled[row.key] = not row.on
+        if row.key == "drawer" then
+            drawer = db.enabled.drawer
+            f:SetDrawer(drawer)
+        end
+        if row.key == "minimap" then showMinimap(db.enabled.minimap) end
+        clear()
+        refresh()
+    end
+    local function remove(row)
+        if deleting ~= row.id then
+            deleting = row.id
+            draw()
+            return
+        end
+        for i, id in ipairs(db.pack) do
+            if id == row.id then table.remove(db.pack,i); break end
+        end
+        db.enabled[row.key], db.targets[row.key] = nil, nil
+        clear()
+        refresh()
+    end
+    local function click(row)
+        if row.language then
+            db.language = row.code
+            P.setLanguage(db.language)
+            db.collapsed.Language = true
+            f:ResetScroll()
+            clear()
+            refresh()
+        elseif tab == 1 then
+            if row.key then
+                selectTab(row.section == "Pack" and 3 or 2, row.key)
+                if row.goal then f.inline:Begin(row,row.profession or row.section) end
+            end
+        else toggle(row) end
+    end
+    local function actionClick(row)
+        if tab~=1 then return end
+        local action = row.action
+        if not action then return end
+        if action.disabled or action.used or action.session~=P.interaction then return end
+        if db.enabled.confirmActions and confirming~=row then
+            confirming=row
+            draw()
+            return
+        end
+        confirming=nil
+        if not P.execute(row,db,action) then
+            print("Preflight: "..L("Action unavailable"))
+        elseif action.offer then
+            C_Timer.After(3,refresh)
+        end
+        refresh()
+    end
+    local function describe(row)
+        if row.language then
+            return {icon=row.on and "C" or "0", value="", detail=row.code or P.locale,
+                muted=not row.on, wide=true}
+        end
+        if tab == 1 then
+            local sub = not row.ok and row.hint or (row.id and row.section ~= "Pack" and row.tip)
+            local info, waypoint, disabled = P.shoppingTips(row)
+            local action = row.action
+            local icon,tip,inactive
+            if action then
+                icon,tip,inactive = action.icon,action.tip,action.disabled
+                if confirming==row then
+                    icon,sub = "confirm",L("Click again to confirm")
+                    tip = sub.."\n"..tip
+                end
+            end
+            return {infoTip=info, waypointTip=waypoint, waypointDisabled=disabled,
+                actionIcon=icon, actionTip=tip, actionDisabled=inactive,
+                icon=row.ok and "C" or "A", color=row.ok and mint or amber, value=row.saleTotal and row.saleTotal>0 and C_CurrencyInfo.GetCoinTextureString(row.saleTotal) or row.value,
+                detail=sub, detailWidth=row.key == "camping" and 226 or nil}
+        end
+        local sub = row.detail or (row.setting and row.label) or (row.id and row.tip)
+        local confirm = deleting ~= nil and deleting == row.id
+        if row.section == "Pack" then
+            sub = L("In bags: %d",row.carried) .. (row.on and "" or "  /  " .. L("Paused"))
+            if confirm then sub = L("Click again to remove") end
+        end
+        local amount = row.goal and ((row.ceiling and "≤ " or "")..row.goal..(row.max == 100 and "%" or ""))
+        return {name=row.setting, detail=sub, amount=amount, muted=not row.on, wide=not row.goal,
+            editTip=L("Change the target amount."), removable=tab == 3, confirm=confirm,
+            removeTip=L("Remove from the pack list. Click twice to confirm.")}
+    end
+    local opts = {
+        id="Preflight", brand="P R E F L I G H T", background=media.."Horizon",
+        drawerBackground=media.."DrawerHorizon",
+        icon=media.."Compass", minimapTip="Left-click: checklist. Right-click: settings.",
+        closeTip="Close until the next departure. Open again with /preflight.",
+        tabs={"Checklist","Settings","Pack list"}, translate=L,
+        open=open, click=click, describe=describe, remove=remove, waypoint=P.navigate, action=actionClick,
+        select=function(i) selectTab(i) end,
+        redraw=function() draw() end,
+        invalidAmount=function(max) return L("Enter a target from 1 to %d.",max) end,
+        commitAmount=function(row,n)
+            deleting = nil
+            db.enabled[row.key], db.targets[row.targetKey or row.key] = true, n
+            refresh()
+        end,
+        cancel=function() clear() end,
+        hidden=function()
+            automatic, armed = false, false
+            if drawer and model then f:SetProgress(model,false) end
+            clear()
+        end,
+    }
+    f = UI.new(opts,db)
+    showMinimap = f.ui.minimap(db,open)
+    local form = UI.editor(f,
+        function() submit() end,
+        function() clear(); draw() end)
+    link, quantity, hint = form.link, form.quantity, form.hint
+    link:SetScript("OnEditFocusGained",f.inline.Cancel)
+    quantity:SetScript("OnEditFocusGained",f.inline.Cancel)
+    local foot = f.foot
+    local button, label = f.ui.button, f.ui.label
+    local function missingOnly()
+        if tab ~= 1 then return false end
+        if drawer then return model.missing > 0 end
+        return automatic or (db.hideReady and not reveal)
+    end
+    local filter = button(foot,6,3,310,32,function()
+        db.hideReady = not missingOnly()
+        automatic, reveal = false, false
+        f:ResetScroll()
+        refresh()
+    end)
+    local filterText = label(filter,10,0,300,32,12,gold)
+    local footer = label(foot,16,0,W-32,38,12,dim)
+    clear = function()
+        f.inline:Cancel()
+        deleting,confirming = nil,nil
+        quantity:ClearFocus()
+        link:ClearFocus()
+        link:SetText("")
+        quantity:SetText("1")
+        hint:SetTextColor(unpack(dim))
+        hint:SetText(L("Link or ID, e.g. 2x 279950   •   Enter to add"))
+    end
+
+    draw = function(shrinking)
+        f:Restore()
+        local compact = drawer and tab == 1
+        if tab==1 then
+            for _,row in ipairs(model[1]) do
+                if row~=confirming then
+                    row.action=P.action(row,db)
+                    if row.action then row.action.session=P.interaction end
+                end
+            end
+        end
+        local groups = P.sections(model[tab], tab == 2, missingOnly())
+        if tab == 2 then
+            local options = {{language=true, label=L("Automatic"), on=not db.language}}
+            for _,lang in ipairs(P.languages) do
+                options[#options+1] = {language=true, label=lang[2], code=lang[1], on=db.language==lang[1]}
+            end
+            table.insert(groups,1,{key="Language", name="Language", rows=options})
+        end
+        local n = model.missing
+        local text = model.total == 0 and L("No active checks") or n == 0 and L("Cleared for departure")
+            or L("Remaining: %d",n)
+        local start = f:Layout(tab,compact,text)
+        start = f:LayoutSearch(start,tab == 2)
+        local showForm = tab == 3
+        form:SetShown(showForm)
+        if showForm then
+            form:Layout(start,false)
+            start = start+66
+        end
+        filter:SetShown(tab == 1)
+        filterText:SetText(missingOnly() and L("Show completed") or L("Hide completed"))
+        footer:SetShown(tab == 3)
+        footer:SetText(L("Saved for this character"))
+        local empty = L(tab == 2 and "No matching settings" or tab == 3 and "Add your first item above" or
+            (model.total == 0 and "Turn on a check to get started" or "Cleared for departure"))
+        local folds = db.collapsed
+        if tab == 1 then folds = automatic and reminderFolds or db.checklistCollapsed end
+        f:Render(groups,{compact=compact, shrinking=shrinking, start=start, folds=folds,
+            flat=tab == 3, empty=empty, jump=jump, jumpGroup=jumpGroup})
+        jump, jumpGroup = nil, nil
+    end
+
+    selectTab = function(index, key, auto)
+        f:Restore()
+        f:ResetSearch()
+        automatic = auto
+        db.collapsed.Language = true
+        reveal = index == 1 and model.missing == 0
+        if auto then reminderFolds = {} end
+        clear()
+        tab, jump = index, key
+        f:ResetScroll()
+        if key and tab == 2 then
+            for _,row in ipairs(model[tab]) do
+                if row.key == key then
+                    jumpGroup = row.profession or row.section
+                    if row.profession then
+                        db.collapsed.Tradeskill = false
+                        db.collapsed[row.profession] = false
+                    else
+                        db.collapsed[row.section] = false
+                    end
+                    break
+                end
+            end
+        end
+        draw()
+    end
+    submit = function()
+        local id, result = P.parse(link:GetText(),quantity:GetText())
+        if not id then
+            hint:SetTextColor(unpack(amber))
+            hint:SetText(result)
+            return
+        end
+        local key = "p"..id
+        for i, other in ipairs(db.pack) do
+            if id == other then table.remove(db.pack,i); break end
+        end
+        table.insert(db.pack,1,id)
+        f:ResetScroll()
+        db.enabled[key], db.targets[key] = true, result
+        clear()
+        refresh()
+    end
+    function f:Display(newModel, index, auto)
+        local previous = model
+        model = newModel
+        confirming = nil
+        self:SetProgress(model,index or self:IsShown())
+        if not index and (not self:IsShown() or self:IsClosing()) then return end
+        -- Opening takes a fresh baseline. A cold item cache is neither a
+        -- shortage nor a clearance and must not re-arm a completed list.
+        local complete = model.total > 0 and model.missing == 0
+        if not complete and not model.loading then reveal = false end
+        local launch = not index and tab == 1 and armed and complete and db.enabled.hide ~= false
+        if index or not model.loading then armed = not model.loading and model.missing > 0 end
+        if index then
+            local expand = drawer and index == 1 and not self:IsShown()
+            selectTab(index, nil, auto)
+            self:Show()
+            if expand then self:Slide(0,self:GetHeight()) end
+        elseif self:IsDeparting() and (complete or model.loading) then
+            return
+        elseif launch then
+            self:Animate(P.takeoffCard,L("Cleared for takeoff"),2.65)
+        else
+            draw(drawer and tab == 1 and previous and not previous.loading and not model.loading
+                and model.missing > 0 and model.missing < previous.missing)
+        end
+    end
+    return f
+end

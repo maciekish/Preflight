@@ -1,0 +1,251 @@
+local _, P = ...
+local L = P.L
+
+-- Minimum character level, item ID, target, purpose. Optional supplies
+-- are suggestions in Checks, not permanent warnings on the flight deck.
+local classes = {
+    MAGE = {
+        {6, 17056, 5, "Study / Slow Fall"},
+        {20, 17031, 3, "Teleport"},
+        {40, 17032, 3, "Portals"},
+        {56, 17020, 5, "Arcane Brilliance", optional=true},
+    },
+    PRIEST = {
+        {34, 17056, 5, "Levitate"},
+        {48, 17028, 5, "Prayer of Fortitude I", optional=true},
+        {56, 17029, 5, "Higher prayers", optional=true},
+    },
+    DRUID = {
+        {20, 17034, 2, "Rebirth I", untilLevel=30},
+        {30, 17035, 2, "Rebirth II", untilLevel=40},
+        {40, 17036, 2, "Rebirth III", untilLevel=50},
+        {50, 17037, 2, "Rebirth IV", untilLevel=60},
+        {60, 17038, 2, "Rebirth V"},
+        {50, 17021, 5, "Gift of the Wild I", optional=true, untilLevel=60},
+        {60, 17026, 5, "Gift of the Wild II", optional=true},
+    },
+    SHAMAN = {
+        {4, 5175, 1, "Earth Totem", optional=true, tool=true},
+        {10, 5176, 1, "Fire Totem", optional=true, tool=true},
+        {20, 5177, 1, "Water Totem", optional=true, tool=true},
+        {30, 5178, 1, "Air Totem", optional=true, tool=true},
+        {22, 17057, 3, "Water Breathing", optional=true},
+        {28, 17058, 3, "Water Walking", optional=true},
+        {30, 17030, 2, "Reincarnation"},
+    },
+    PALADIN = {
+        {30, 17033, 2, "Divine Intervention", optional=true},
+        {52, 21177, 10, "Greater Blessings"},
+    },
+    ROGUE = {
+        {15, 5060, 1, "Pick Lock", tool=true},
+        {22, 5140, 5, "Vanish"},
+        {34, 5530, 5, "Blind"},
+    },
+    WARLOCK = {
+        {10, 6265, 3, "Summons and stones"},
+        {50, 5565, 1, "Inferno", optional=true},
+        {60, 16583, 1, "Ritual of Doom", optional=true},
+    },
+    WARRIOR = {
+        {4, 5631, 2, "Rage", untilLevel=25, optional=true},
+        {25, 5633, 2, "Rage", untilLevel=46, optional=true},
+        {46, 13442, 2, "Rage", optional=true},
+    },
+    -- Hunters get live, diet-aware food and weapon-aware ammo checks.
+    HUNTER = {},
+}
+
+local function tier(level, tiers)
+    for _, t in ipairs(tiers) do
+        if level >= t[1] then return t[2] end
+    end
+end
+
+local drinks = {
+    -- level, recommended item, spell, equivalent items
+    {1,159,430,5350,252031}, {5,1179,431,2288,17404,252027},
+    {15,1205,432,2136,9451,19299}, {25,1708,1133,3772,4791,17405},
+    {35,1645,1135,8077,19300}, {45,8766,1137,8078},
+    {55,18300,22734,8079},
+}
+local waterIDs = {[19301]=51, [13724]=45, [20031]=55, [21215]=40,
+                  [287964]=45, [262433]=60, [282018]=60}
+local waterSpells = {[23692]=51, [1226814]=45, [24384]=55, [25990]=40,
+                     [1330734]=45, [1269354]=60, [1312719]=60}
+for _, d in ipairs(drinks) do
+    waterIDs[d[2]], waterSpells[d[3]] = d[1], d[1]
+    for i=4,#d do waterIDs[d[i]] = d[1] end
+end
+
+function P.drinkTier(id, class)
+    if waterIDs[id] then return waterIDs[id] end
+    if class == 0 then
+        local _, spell = C_Item.GetItemSpell(id)
+        return waterSpells[spell]
+    end
+end
+
+function P.waterTarget(level)
+    -- The best conventional vendor water remains useful at level 60.
+    local target = drinks[1]
+    for _, d in ipairs(drinks) do
+        if level >= d[1] and d[1] <= 45 then target = d end
+    end
+    return target[1], target[2]
+end
+
+-- First skill and trainer level for crafting each soulbound rod.
+-- A better rod satisfies a lower requirement, never the reverse.
+local rods = {6218,6339,11130,11145,16207}
+local rodRanks = {{1,1},{100,10},{150,20},{200,20},{290,35}}
+local function rodTier(level, skill)
+    for i=#rodRanks,1,-1 do
+        if skill >= rodRanks[i][1] and level >= rodRanks[i][2] then return i end
+    end
+end
+
+-- Profession, basic benefit (20), alternatives (140/300), middle rank override.
+-- Both alternatives provide the base benefit, not necessarily each other's.
+local campGear = {
+    {129,279968,279940,279951},     -- First Aid Kit
+    {164,279944,279988,279955},     -- Sharpening Wheel
+    {165,279978,279941,279945,125}, -- Camp Tent
+    {171,279956,279970,279990},     -- Mana Well
+    {182,279962,279964,279947},     -- Incense Candle
+    {186,279960,279948,279952},     -- Lodestone
+    {197,279973,279943,279959},     -- Alliance Faction Banner
+    {202,279950,279949},            -- Reagent Bot
+    {333,279976,279985,279987},     -- Enchanted Lute
+    {356,279967,279965,279966},     -- Fish Bowl
+    {393,279979,279969,279938},     -- Camp Chair
+}
+
+function P.supplies(s, item, group, packed, enabled)
+    local level, skill = s.level, s.skills
+    for _, row in ipairs(classes[s.class] or {}) do
+        if level >= row[1] and (not row.untilLevel or level < row.untilLevel) then
+            item("Class", row[2], row[3], L(row[4]), row.optional, row.tool)
+        end
+    end
+    if s.class == "ROGUE" and level >= 20 then
+        item("Class", tier(level, {{60,8928},{52,8927},{44,8926},{36,6950},{28,6949},{20,6947}}),
+             5, L("Instant Poison"), true)
+    end
+
+    -- Shared supplies have one target and one alert, regardless of how
+    -- many profession headings expose the switch in Settings.
+    local function trade(row, primary, secondary)
+        if not row then return end -- replaced by a personal entry
+        row.profession = primary
+        row.also = secondary
+    end
+    local function tool(ids, purpose, primary, secondary)
+        -- Forever TotemCategory 161: one Gnomish Army Knife covers all five.
+        if level >= 45 then ids[#ids+1] = 260811 end
+        local row = group("Tools", "tool"..ids[1], P.itemName(ids[1]), ids,
+            L(purpose) .. ". " .. L("Equivalent tools and the Gnomish Army Knife also count."))
+        row.vendorItems = {ids[1]}
+        trade(row, primary, secondary)
+    end
+    if skill[164] or (skill[202] or 0) >= 30 then
+        local hammers = {5956}
+        if level >= 34 and (skill[164] or 0) >= 195 then hammers[#hammers+1] = 285280 end
+        if level >= 49 and (skill[164] or 0) >= 270 then hammers[#hammers+1] = 285281 end
+        local engineer = (skill[202] or 0) >= 30
+        tool(hammers, "Blacksmithing / Engineering", skill[164] and 164 or 202,
+            skill[164] and engineer and 202 or nil)
+    end
+    if skill[186] then tool(level >= 12 and {2901,259229,6206} or {2901,259229}, "Mining", 186) end
+    if skill[393] then tool(level >= 58 and {7005,269716,12709} or {7005,269716}, "Skinning", 393) end
+    if skill[356] then
+        local pole = group("Tools", "pole", L("Fishing pole"), s.poles,
+            L("Any usable fishing pole, equipped or packed."))
+        pole.vendorItems = {6256}
+        trade(pole,356)
+    end
+    if skill[202] then
+        if skill[202] >= 50 then tool({6219}, "Engineering", 202) end
+        -- The trainer teaches the Adjustor at 175. Two earlier schematics
+        -- need it, but eligibility to learn a schematic is not ownership.
+        local rank = skill[202]
+        if (level >= 20 and rank >= 175)
+            or (level >= 10 and rank >= 125 and C_SpellBook.IsSpellKnown(1293088)) -- 9-60 Battery Pack
+            or (level >= 10 and rank >= 140 and C_SpellBook.IsSpellKnown(1286796)) then -- Hoof-Shaped Foot Pedal
+            tool({10498}, "Engineering", 202)
+        end
+    end
+    if skill[333] then
+        local i = rodTier(level, skill[333])
+        local row = group("Tools", "rod", P.itemName(rods[i]), {unpack(rods,i)},
+            L("Enchanting. Higher runed rods also count."))
+        row.setting = L("Enchanting rod")
+        trade(row,333)
+    end
+    -- Gathering without a required tool (Herbalism) deliberately has no alert.
+    if skill[129] then
+        trade(item("Trades", tier(skill[129], {{225,14530},{150,8544},{100,6450},{50,3530},{1,1251}}),
+             5, L("First Aid"), true), 129)
+    end
+    if skill[165] then trade(item("Trades", 4289, 5, L("Leatherworking"), true), 165) end
+    if skill[171] then
+        if level >= 20 and skill[171] >= 225 then
+            local stones = level >= 45 and skill[171] >= 275 and {9149,13503} or {9149}
+            local row = group("Tools", "transmute", P.itemName(9149), stones,
+                L("Philosopher's Stone or Alchemist's Stone."))
+            row.setting = L("Transmutation stone")
+            trade(row,171)
+        end
+        for _, id in ipairs({3371,3372,8925,18256}) do
+            trade(item("Trades", id, 5, L("Alchemy"), true), 171)
+        end
+    end
+    if skill[197] or skill[165] then
+        for _, id in ipairs({2320,2321,4291,8343,14341}) do
+            trade(item("Trades", id, 5, L("Sewing"), true), skill[197] and 197 or 165,
+                skill[197] and skill[165] and 165 or nil)
+        end
+    end
+
+    if skill[185] then
+        local kits = {279981}
+        if skill[185] >= 90 then kits[#kits+1] = 279961 end
+        if skill[185] >= 220 then kits[#kits+1] = 279974 end
+        trade(group("Camp", "kits", L("Campfire kits"), kits,
+            L("Any kit your Cooking skill can deploy."), true, 1), 185)
+    end
+    for _,r in ipairs(campGear) do
+        local profession, base = r[1], r[2]
+        local rank = skill[profession] or 0
+        if rank >= 20 then
+            if profession == 197 and UnitFactionGroup("player") == "Horde" then base = 279972 end
+            local ids = {base}
+            if rank >= (r[5] or 140) then ids[#ids+1] = r[3] end
+            if rank >= 300 and r[4] then ids[#ids+1] = r[4] end
+            local names = {}
+            for i,id in ipairs(ids) do
+                names[i] = P.itemName(id)
+                -- Keep a previous beta's explicit exact-tier preference.
+                if i > 1 and enabled["i"..id] ~= nil then
+                    trade(item("Camp",id,1,L("Camp feature"),true),profession)
+                end
+            end
+            if not packed[base] then
+                local tip = L("Camp feature")
+                if #ids > 1 then tip = tip.."\n"..L("Any of these counts:").."\n"..table.concat(names,"\n") end
+                local row = group("Camp","i"..base,names[1],ids,tip,true,1)
+                row.detail, row.search = L("Camp feature"), table.concat(ids," ")
+                trade(row,profession)
+            end
+        end
+    end
+    -- Feast, oven and workbench serve distinct purposes.
+    for _,r in ipairs({{185,140,279957},{185,300,279982},{202,300,279989}}) do
+        if (skill[r[1]] or 0) >= r[2] then
+            trade(item("Camp", r[3], 1, L("Camp feature"), true), r[1])
+        end
+    end
+    item("Travel", 6948, 1, L("Hearthstone"), true, true)
+    item("Travel", tier(level, {{45,13446},{35,3928},{21,1710},{12,929},{3,858},{1,118}}),
+         2, L("Healing potions"), true)
+end

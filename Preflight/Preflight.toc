@@ -1,0 +1,29 @@
+## Interface: 16001
+## Title: Preflight
+## Notes: A departure checklist for your bags, gear and supplies. Type /preflight.
+## Author: maciekish
+## Version: 0.9.0-beta.1
+## Dependencies: SwicUI
+## OptionalDeps: QuestieDB, TomTom
+## SavedVariablesPerCharacter: PreflightDB
+## IconTexture: Interface\AddOns\Preflight\Media\Compass
+## AddonCompartmentFunc: Preflight_Toggle
+
+Language.lua
+Locales\deDE.lua
+Locales\esES.lua
+Locales\frFR.lua
+Locales\plPL.lua
+Locales\ptBR.lua
+Locales\ruRU.lua
+Supplies.lua
+Inventory.lua
+Vendors.lua
+Shopping.lua
+Checklist.lua
+Town.lua
+Restock.lua
+Actions.lua
+Takeoff.lua
+Panel.lua
+Main.lua

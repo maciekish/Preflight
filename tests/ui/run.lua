@@ -1,0 +1,787 @@
+-- From the repo root: lua5.1 tests/ui/run.lua
+local lib = os.getenv("SWICUI_DIR") or "../SwicUI"
+local wow = dofile(lib.."/tests/wow.lua")
+wow.loadAddon(lib.."/SwicUI","SwicUI")
+local P = wow.loadAddon("Preflight","Preflight","Main.lua")
+local find = wow.find
+local bot = "|cffffffff|Hitem:279950:0|h[Reagent Bot]|h|r"
+local names = {[279950]="Reagent Bot", [4470]="Simple Wood", [4471]="Flint and Tinder"}
+C_Item = {
+    GetItemInfo=function(id) return names[id] or "Item "..id end,
+    DoesItemExistByID=function(id) return names[id] ~= nil end,
+}
+C_SpellBook = {IsSpellKnown=function() return false end}
+function UnitFactionGroup() return "Alliance" end
+
+local db, bags, panel, collector, cursor
+function GetCursorInfo() if cursor then return unpack(cursor) end end
+function ClearCursor() cursor = nil end
+function hooksecurefunc(target, key, fn)
+    assert(target == ChatFrameUtil and key == "InsertLink")
+    target[key] = fn
+end
+
+local function refresh()
+    panel:Display(P.checklist(bags,db))
+end
+local function open(tab,auto)
+    if not tab and panel:IsShown() and not panel:IsDeparting() then
+        panel:Hide()
+    else
+        panel:Display(P.checklist(bags,db), tab or 1, auto)
+    end
+end
+local function step(elapsed)
+    panel:Fire("OnUpdate",elapsed)
+    panel.viewport:Fire("OnUpdate",elapsed)
+end
+local function setup(drawer, collected, saved, engineering)
+    wow.reset()
+    P.setLanguage("enUS")
+    LibStub, collector = nil, nil
+    if collected then
+        collector = {}
+        function collector:Register(name,launcher,store)
+            assert(name == "Preflight" and not self.launcher)
+            self.launcher, self.visible = launcher, not store.hide
+        end
+        function collector:Show() self.visible = true end
+        function collector:Hide() self.visible = false end
+        LibStub = {GetLibrary=function(_,key)
+            assert(key == "LibDBIcon-1.0")
+            return collector
+        end}
+    end
+    ChatFrameUtil = {InsertLink=function() end}
+    db = P.defaults(saved or {enabled={drawer=drawer}, pack={279950,4470}, targets={p279950=2,p4470=3}})
+    bags = {
+        class="MAGE", level=46, water=8766, drinks=2, condition=100, free=7,
+        skills={[202]=engineering or 175,[356]=44}, poles={6256}, worn={}, pending={},
+        items={
+            [17056]={count=13}, [17032]={count=4}, [17031]={count=1},
+            [4470]={count=5}, [279950]={count=1}, [5956]={count=1},
+            [6219]={count=1}, [6256]={count=1}, [111]={name="Copper Ore",count=13,reagent=true},
+        },
+    }
+    panel = P.panel(db,refresh,open)
+    open(1)
+    step(.3)
+    assert(panel:IsShown() and PreflightBar:IsShown() == drawer)
+end
+
+local function text(value)
+    return find(function(f) return f.kind == "FontString" and f:GetText() == value end)
+end
+local function click(value) text(value):GetParent():Click() end
+local function row(key, group)
+    return find(function(f)
+        return f.data and f.data.key == key and (not group or f.groupKey == group)
+    end)
+end
+local function absent(key)
+    for _,f in ipairs(wow.frames) do
+        assert(not f:IsVisible() or not f.data or f.data.key ~= key, "Unexpected row "..key)
+    end
+end
+local function field(width)
+    return find(function(f) return f.kind == "EditBox" and f:GetWidth() == width end)
+end
+local function fold(key)
+    find(function(f) return f.section == key end):Click()
+    step(.3)
+end
+local function near(a,b) return math.abs(a-b) < .001 end
+local function inline(key,group)
+    local target = row(key,group)
+    local editor = assert(panel.inline, "Missing inline editor")
+    for _,control in ipairs({editor.box,editor.save}) do
+        assert(control:IsVisible() and control:GetLeft() >= target:GetLeft()-.01
+            and control:GetRight() <= target:GetRight()+.01
+            and control:GetBottom() >= target:GetBottom()-.01
+            and control:GetTop() <= target:GetTop()+.01, "Editor detached from "..key)
+    end
+    assert(editor.box:HasFocus() and editor.box:GetRight() <= editor.save:GetLeft()+.01)
+    return editor.box
+end
+local function edit(key,group)
+    local target = row(key,group)
+    local list = panel.viewport
+    local height,top,offset = list:GetHeight(), list:GetTop(), list:GetVerticalScroll()
+    target.modify:Click()
+    local editor = panel.inline
+    assert(not target.modify:IsShown() and editor:GetAlpha()<1)
+    local start = editor:GetAlpha()
+    editor:Fire("OnUpdate",.04)
+    assert(editor:GetAlpha()>start and editor:GetAlpha()<1)
+    editor:Fire("OnUpdate",.3)
+    assert(editor:GetAlpha()==1 and not editor:GetScript("OnUpdate"))
+    step(.3)
+    assert(near(height,list:GetHeight()) and near(top,list:GetTop())
+        and near(offset,list:GetVerticalScroll()), "Editing moved the list: "..key)
+    return inline(key,group)
+end
+local function closed()
+    assert(not panel.inline.box:IsVisible() and not panel.inline.save:IsVisible()
+        and not panel.inline.box:HasFocus())
+end
+local function barButton(x)
+    return find(function(f)
+        return f.kind == "Button" and f:GetParent() == PreflightBar and select(4,f:GetPoint()) == x
+    end)
+end
+local function hover(widget)
+    widget:Fire("OnEnter")
+    assert(GameTooltip:IsShown() and GameTooltip.owner == widget and GameTooltip.line)
+    widget:Fire("OnLeave")
+    assert(not GameTooltip:IsShown())
+end
+
+local function minimap(collected)
+    setup(false,collected)
+    local button = PreflightMinimapButton
+    local function press(key)
+        if collected then collector.launcher.OnClick(nil,key) else button:Click(key) end
+    end
+    if collected then
+        assert(not button and collector.launcher.icon:find("Compass"))
+        collector.launcher.OnTooltipShow(GameTooltip)
+        assert(GameTooltip:GetText() == "Preflight" and GameTooltip.line)
+    else
+        hover(button)
+        local x,y = Minimap:GetCenter()
+        wow.mouse(x,y+80,true)
+        button:Fire("OnDragStart")
+        button:Fire("OnUpdate",.01)
+        button:Fire("OnDragStop")
+        assert(db.minimap.minimapPos == 90 and not button:GetScript("OnUpdate"))
+        Minimap:SetSize(180,180)
+        assert(select(5,button:GetPoint()) == 95)
+    end
+    press("LeftButton"); assert(not panel:IsShown())
+    press("LeftButton"); assert(panel:IsShown())
+    press("RightButton")
+    for _,visible in ipairs({false,true}) do
+        row("minimap"):Click()
+        assert(db.enabled.minimap == visible)
+        if collected then assert(collector.visible == visible)
+        else assert(button:IsShown() == visible) end
+    end
+end
+
+local function packList()
+    setup(false)
+    click("Pack list")
+    local link, quantity = field(216), field(58)
+    link:SetFocus()
+    link:Fire("OnTabPressed"); assert(quantity:HasFocus())
+    quantity:Fire("OnTabPressed"); assert(link:HasFocus())
+    ChatFrameUtil.InsertLink(bot)
+    assert(link:GetText() == bot and quantity:HasFocus())
+    quantity:Fire("OnEscapePressed")
+    assert(link:GetText() == "" and not quantity:HasFocus())
+    cursor = {"item",279950,bot}
+    link:Fire("OnReceiveDrag")
+    assert(not cursor and link:GetText() == bot and quantity:HasFocus())
+    link:SetText("5x "..bot)
+    click("Add")
+    assert(#db.pack == 2 and db.targets.p279950 == 5)
+    row("p279950"):Click()
+    assert(db.enabled.p279950 == false)
+    link:SetText("4471")
+    quantity:SetText("7")
+    local box = edit("p279950")
+    assert(box:GetText()=="5" and box~=quantity and text("Add"))
+    box:SetText("9")
+    bags.items[279950].count = 2
+    refresh()
+    assert(inline("p279950"):GetText()=="9" and db.targets.p279950==5)
+    box:Fire("OnEnterPressed")
+    closed()
+    assert(db.targets.p279950 == 9 and db.enabled.p279950)
+    assert(link:IsVisible() and link:GetText()=="4471" and quantity:GetText()=="7")
+    edit("p279950"):SetText("10")
+    link:SetFocus()
+    closed()
+    assert(link:HasFocus() and db.targets.p279950 == 9)
+    link:Fire("OnEscapePressed")
+    row("p279950").remove:Click()
+    assert(#db.pack == 2 and text("Click again to remove"))
+    row("p279950").remove:Click()
+    assert(#db.pack == 1 and not db.targets.p279950)
+    link:SetText("0")
+    link:Fire("OnEnterPressed")
+    assert(#db.pack == 1 and text("Use a valid item link, item ID or cached name."))
+    link:SetText("2x [Reagent Bot]")
+    link:Fire("OnEnterPressed")
+    assert(db.targets.p279950 == 2 and db.pack[1] == 279950)
+    click("Checklist")
+    row("p279950"):Click()
+    box = inline("p279950")
+    assert(box:GetText()=="2" and link:IsVisible() and quantity:GetText()=="1")
+    box:SetText("11")
+    box:Fire("OnEscapePressed")
+    closed()
+    assert(db.targets.p279950 == 2 and link:IsVisible())
+end
+
+-- A dual-profession row can sort ahead of its primary copy in translation.
+-- The deep link must scroll to the editor, not just any occurrence of the key.
+for _,lang in ipairs(P.languages) do
+    setup(true)
+    bags.skills[333],bags.skills[165],bags.skills[197] = 150,180,170
+    db.enabled.i2320 = true
+    P.setLanguage(lang[1])
+    open(1)
+    local r = row("i2320")
+    local profession = r.data.profession
+    r:Click()
+    local box = inline("i2320",profession)
+    assert(box:GetTop() <= panel.viewport:GetTop()+.01
+        and box:GetBottom() >= panel.viewport:GetBottom()-.01, "Offscreen amount in "..lang[1])
+end
+
+local function settings()
+    setup(false)
+    bags.skills[333],bags.skills[165],bags.skills[197] = 150,180,170
+    bags.items[4470] = {name="Simple Wood",count=6,reagent=true}
+    db.pack = {279950}
+    click("Settings")
+    local search = field(356)
+    panel:Fire("OnMouseWheel",-2)
+    hover(row("repair").modify)
+    local box = edit("repair")
+    assert(box:GetText()=="100")
+    box:SetText("105")
+    panel.inline.save:Click()
+    assert(not db.targets.repair and inline("repair"):GetText()=="105")
+    assert(GameTooltip:IsShown() and GameTooltip.line=="Enter a target from 1 to 100.")
+    box:SetText("85")
+    panel.inline.save:Click()
+    closed()
+    assert(db.targets.repair == 85 and not GameTooltip:IsShown())
+    edit("repair"):SetText("75")
+    search:SetFocus()
+    closed()
+    assert(search:HasFocus() and db.targets.repair==85)
+    search:ClearFocus()
+
+    -- One thread key can be displayed in two different profession rows.
+    local scroll = panel.viewport
+    local thread = row("i2320",165)
+    local steps = math.floor((scroll:GetTop()-thread:GetTop())/thread:GetHeight())
+    panel:Fire("OnMouseWheel",-steps)
+    assert(scroll.offset > 0 and thread:GetTop() <= scroll:GetTop()+.01)
+    box = edit("i2320",165)
+    box:SetText("17")
+    refresh()
+    assert(inline("i2320",165):GetText()=="17")
+    fold(165)
+    closed()
+    assert(not db.targets.i2320 and row("i2320",197))
+    fold(333); absent("rod")
+    fold("Tradeskill"); absent("tool6219")
+    fold("Tradeskill"); absent("rod")
+    fold("Tradeskill")
+    assert(db.collapsed[333] and db.collapsed.Tradeskill)
+    for _,lang in ipairs(P.languages) do
+        search:SetText("")
+        fold("Language")
+        click(lang[2])
+        assert(P.locale == lang[1] and db.language == lang[1])
+        search:SetText(P.L("Basic Campfire"))
+        assert(row("camping"))
+        box = edit("camping")
+        box:SetText("0")
+        box:Fire("OnEnterPressed")
+        assert(GameTooltip:IsShown() and GameTooltip.line == P.L("Enter a target from 1 to %d.",99999))
+        search:SetText(P.L("Enchanting rod"))
+        closed()
+        assert(row("rod"))
+    end
+    search:Fire("OnEscapePressed")
+    assert(search:GetText() == "" and db.collapsed[333] and db.collapsed.Tradeskill)
+    fold("Language")
+    click(P.L("Automatic"))
+    assert(not db.language and P.locale == "enUS")
+    search:SetFocus()
+    search:SetText("[")
+    assert(text("No matching settings"))
+    find(function(f) return f.kind=="Button" and f:GetParent()==search:GetParent() end):Click()
+    assert(search:HasFocus() and search:GetText()=="")
+    search:SetText("  CamPfIre  ")
+    search:Fire("OnEnterPressed")
+    assert(not search:HasFocus() and not row("camping").data.on)
+    row("camping"):Click()
+    search:SetText("4470")
+    assert(row("camping").data.on and row("camping").data.goal == 2)
+    search:SetText("")
+    assert(not row("bank").tip:find("6x Simple Wood",1,true))
+    edit("repair"):SetText("42")
+    click("Checklist")
+    closed()
+    assert(db.targets.repair == 85)
+    row("rod"):Click()
+    assert(not db.collapsed[333] and not db.collapsed.Tradeskill and scroll.offset > 0)
+    click("Checklist")
+    click("Hide completed")
+    assert(db.hideReady)
+    click("Show completed")
+    assert(not db.hideReady)
+    bags.supplySlots, bags.mergeableSlots, db.enabled.foodSlots = 6,2,true
+    refresh()
+    assert(row("foodSlots").data.value == "6 / 4")
+    row("foodSlots"):Click()
+    box = inline("foodSlots")
+    assert(box:GetText()=="4")
+    box:SetText("3")
+    box:Fire("OnEnterPressed")
+    closed()
+    assert(db.targets.foodSlots == 3)
+    click("Checklist")
+    assert(row("foodSlots").data.hint == "Merge stacks: save 2")
+    fold("Tools"); absent("rod")
+    open(1,true); assert(row("rod"))
+    fold("Tools"); absent("rod")
+    open(1,true); assert(row("rod"))
+    local close = find(function(f) return f.kind=="Button" and f.tip and f.tip:find("Close until") end)
+    close:Click()
+    assert(not panel:IsShown())
+end
+
+local function drawerEditing()
+    setup(true)
+    db.enabled.camping = true
+    for _,zoom in ipairs({65,75,125}) do
+        db.scalePercent = zoom
+        panel:Fire("OnEvent","UI_SCALE_CHANGED")
+        open(1)
+        row("camping"):Click()
+        step(.3)
+        local box = inline("camping")
+        assert(box:GetText()==tostring(db.targets.p4470))
+        assert(box:GetTop()<=panel.viewport:GetTop()+.01 and box:GetBottom()>=panel.viewport:GetBottom()-.01)
+        box:SetText(tostring(zoom))
+        box:Fire("OnEnterPressed")
+        closed()
+        assert(db.targets.p4470==zoom and not db.targets.camping)
+        open(3)
+        assert(row("p4470").data.goal==zoom)
+        edit("p4470"):SetText("20")
+        panel:Hide()
+        closed()
+        assert(db.targets.p4470 == zoom)
+    end
+    -- A pack rule may disappear while the Camping row itself survives.
+    open(1)
+    row("camping"):Click()
+    inline("camping"):SetText("37")
+    db.enabled.p4470 = false
+    refresh()
+    closed()
+    assert(row("camping").data.goal == 2 and db.targets.p4470 == 125 and not db.targets.camping)
+end
+
+local function scrolling()
+    setup(false)
+    for i=1,48 do db.pack[#db.pack+1] = 90000+i end
+    open(3)
+    local scroll = find(function(f) return f.kind == "ScrollFrame" end)
+    local rail = find(function(f) return f:GetScript("OnMouseDown") end)
+    local thumb = find(function(f) return f:GetParent()==rail and f:GetWidth()==6 end)
+    local function last()
+        local row = row("p90048")
+        assert(near(row:GetBottom(),scroll:GetBottom()) and not row.separator:IsShown())
+    end
+    local function pointer(y)
+        wow.mouse(0,(rail:GetTop()-y)*rail:GetEffectiveScale(),true)
+    end
+    local limit = scroll.child:GetHeight()-scroll:GetHeight()
+    for _,scale in ipairs({.64,.9,1,1.5}) do
+        UIParent:SetScale(scale)
+        panel:Fire("OnEvent","UI_SCALE_CHANGED")
+        panel:Fire("OnMouseWheel",999)
+        assert(scroll.offset == 0 and row("p279950").separator:IsShown())
+        panel:Fire("OnMouseWheel",-999)
+        assert(scroll.offset == limit)
+        last()
+        panel:Fire("OnMouseWheel",999)
+        pointer(7)
+        rail:Fire("OnMouseDown","LeftButton")
+        pointer(7+(rail:GetHeight()-thumb:GetHeight())/2)
+        rail:Fire("OnUpdate",.01)
+        assert(near(scroll.offset,limit/2))
+        pointer(10000)
+        rail:Fire("OnUpdate",.01)
+        last()
+        wow.mouse(0,0,false)
+        rail:Fire("OnUpdate",.01)
+        assert(not rail:GetScript("OnUpdate"))
+        pointer(rail:GetHeight()/2)
+        rail:Fire("OnMouseDown","LeftButton")
+        assert(near(scroll.offset,limit/2))
+        rail:Fire("OnMouseUp","LeftButton")
+        assert(not rail:GetScript("OnUpdate"))
+    end
+    -- Reuse the same row pool for a shorter list; the old separator
+    -- should vanish, then return when this is no longer the last row.
+    db.pack = {279950}
+    refresh()
+    assert(not row("p279950").separator:IsShown() and scroll.offset == 0)
+    db.pack[2] = 4470
+    refresh()
+    assert(row("p279950").separator:IsShown() and not row("p4470").separator:IsShown())
+end
+
+local function scaling()
+    setup(true)
+    barButton(302):Click()
+    local slider = find(function(f) return f:GetScript("OnMouseDown") and f:GetWidth()>100 end)
+    local function drag(x,expected)
+        local before = panel:GetScale()
+        wow.mouse((slider:GetLeft()+x)*slider:GetEffectiveScale(),0,true)
+        slider:Fire("OnMouseDown","LeftButton")
+        slider:Fire("OnUpdate",.02)
+        refresh()
+        assert(panel:GetScale() == before)
+        slider:Fire("OnMouseUp","LeftButton")
+        assert(not slider:GetScript("OnUpdate"))
+        assert(db.scalePercent == expected and panel:GetScale() == expected/100)
+        assert(panel:GetScale() == PreflightBar:GetScale())
+    end
+    for _,scale in ipairs({.64,.85,1,1.25}) do
+        UIParent:SetScale(scale)
+        panel:Fire("OnEvent","DISPLAY_SIZE_CHANGED")
+        drag(-200,65); drag(1000,125); drag(slider:GetWidth()/2,95)
+        slider:Fire("OnMouseDown","RightButton")
+        assert(panel:GetScale() == .75 and db.scalePercent == 75)
+        local symbols = false
+        for _,f in ipairs(wow.frames) do
+            if f.font then
+                local pixels = f.fs*f:GetEffectiveScale()/PixelUtil.GetPixelToUIUnitFactor()
+                assert(near(pixels,math.floor(pixels+.5)), "Fractional font size: "..f.font)
+                if f.font:find("Symbols.ttf",1,true) then symbols = true end
+            end
+        end
+        assert(symbols, "Missing vector symbols")
+    end
+end
+
+local function docking(drawer)
+    setup(drawer)
+    local frame = drawer and PreflightBar or panel
+    local grip = drawer and frame or find(function(f)
+        return f:GetScript("OnDragStop") and f:GetWidth() == panel:GetWidth()
+    end)
+    local function drag(x,y)
+        grip:Fire("OnDragStart")
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x/frame:GetScale(),y/frame:GetScale())
+        grip:Fire("OnDragStop")
+    end
+    local function check(point,x,y)
+        local a,ref,b,dx,dy = frame:GetPoint()
+        assert(a==point and b==point and ref==UIParent and frame:GetNumPoints()==1)
+        assert(near(dx*frame:GetScale(),x) and near(dy*frame:GetScale(),y))
+    end
+    local cx,cy = UIParent:GetCenter()
+    for _,ui in ipairs({.64,1,1.25}) do
+        UIParent:SetScale(ui)
+        local px = PixelUtil.GetPixelToUIUnitFactor()/ui
+        for _,zoom in ipairs({65,75,100,125}) do
+            db.scalePercent = zoom
+            panel:Fire("OnEvent","UI_SCALE_CHANGED")
+            local w,h = frame:GetWidth()*zoom/200,frame:GetHeight()*zoom/200
+            local function cases(center,half,low,high)
+                return {
+                    {half+5*px, low,0}, {half+6*px, "",half+6*px-center},
+                    {2*center-half-5*px, high,0}, {2*center-half-6*px, "",center-half-6*px},
+                    {center-12*px,"",0}, {center+12*px,"",0},
+                    {center-13*px,"",-13*px}, {center+13*px,"",13*px},
+                }
+            end
+            for _,x in ipairs(cases(cx,w,"LEFT","RIGHT")) do
+                for _,y in ipairs(cases(cy,h,"BOTTOM","TOP")) do
+                    local point = y[2]..x[2]
+                    drag(x[1],y[1])
+                    check(point=="" and "CENTER" or point,x[3],y[3])
+                end
+            end
+            drag(2*cx-w,h)
+            check("BOTTOMRIGHT",0,0)
+            panel:Hide()
+            if drawer then drag(2*cx-w,h) end
+            open(2)
+            if drawer then assert(near(panel:GetBottom(),frame:GetTop())) end
+            open(1); step(.3)
+            db.scalePercent = 75
+            panel:Fire("OnEvent","UI_SCALE_CHANGED")
+            check("BOTTOMRIGHT",0,0)
+            if drawer then
+                assert(near(panel:GetBottom(),frame:GetTop()))
+                assert(near(frame:GetBottom(),0) and panel:GetTop()*.75 <= cy*2)
+            end
+        end
+    end
+    panel:ResetPosition()
+    check(drawer and "TOPLEFT" or "LEFT",42,drawer and -42 or 32)
+end
+
+local function departure(drawer,faction)
+    local previous = UnitFactionGroup
+    function UnitFactionGroup(unit)
+        assert(unit=="player")
+        return faction
+    end
+    setup(drawer)
+    local bar = PreflightBar
+    local function complete()
+        bags.items[279950].count = 2
+        refresh()
+    end
+    local function rearm()
+        bags.items[279950].count = 1
+        refresh()
+        step(.3)
+        assert(not panel:IsDeparting() and panel:IsShown())
+    end
+    local function ready()
+        step(.3)
+        assert(panel:IsShown() and not panel:IsDeparting() and row("p279950").data.ok)
+        assert(not panel:GetScript("OnUpdate") and panel:GetAlpha() == 1 and not panel.clip)
+    end
+    local function shrink()
+        local height = panel:GetHeight()
+        refresh()
+        if drawer then
+            assert(panel:GetHeight() == height)
+            step(.08)
+            assert(panel:GetHeight() < height and panel:GetHeight() > height-66)
+            assert(near(panel:GetTop(),bar:GetBottom()))
+        end
+        step(.25)
+        if drawer then assert(panel:GetHeight() == height-66) end
+    end
+    bags.drinks=5; shrink()
+    bags.items[17031].count=3; shrink()
+    bags.items[10498]={count=1}; shrink()
+    bags.items[111]=nil; shrink()
+    if drawer then assert(panel:GetHeight()==66 and not row("p279950").separator:IsShown()) end
+    complete()
+    assert(panel:IsDeparting())
+    step(.7)
+    assert(panel:GetWidth()==(drawer and 384 or 328) and panel:GetHeight()==(drawer and 66 or 88))
+    assert(text("Cleared for takeoff"))
+    local mount = find(function(o)
+        return o.texture == "Interface\\AddOns\\Preflight\\Media\\"..(faction=="Horde" and "Wyvern" or "Gryphon")
+    end)
+    local start,level = mount:GetCenter()
+    local u,v = mount.uv[1],mount.uv[3]
+    local created = #wow.frames
+    refresh(); step(.16)
+    assert(mount:GetLeft()>panel:GetLeft() and mount:GetCenter()>start)
+    assert(u~=mount.uv[1] or v~=mount.uv[3])
+    assert(near(mount.uv[2]-mount.uv[1],.25) and near(mount.uv[4]-mount.uv[3],.25))
+    step(1.40)
+    assert(panel:IsDeparting() and panel:GetAlpha()==1)
+    assert(select(2,mount:GetCenter())>level and mount:GetRight()<=panel:GetRight()+.01)
+    step(.19)
+    assert(panel:IsDeparting() and #wow.frames == created)
+    if drawer then assert(panel:GetHeight()<66 and text("13 / 13"))
+    else assert(panel:GetAlpha()<1) end
+    step(.19)
+    assert(panel:IsDeparting())
+    step(.02)
+    refresh()
+    assert(not panel:IsShown() and not mount:IsVisible() and bar:IsShown()==drawer)
+    db.hideReady = true
+    if drawer then barButton(343):Click() else open() end
+    ready()
+    bags.pending[999]=true; refresh()
+    bags.pending[999]=nil; refresh(); ready()
+    for _,elapsed in ipairs({.1,.75,1.94,2.50}) do
+        rearm(); complete(); step(elapsed)
+        assert(panel:IsDeparting() and mount:IsVisible())
+        if drawer then barButton(343):Click() else open() end
+        ready()
+        assert(not mount:IsVisible())
+        refresh(); step(4); ready()
+    end
+    rearm(); complete(); step(.45); rearm()
+    assert(panel:GetAlpha()==1)
+    complete(); step(.5)
+    open(2); rearm(); complete(); step(4)
+    assert(row("drawer") and not panel:IsDeparting())
+    open(3); rearm(); complete(); step(4)
+    assert(text("Add") and not panel:IsDeparting())
+    open(1); rearm()
+    db.enabled.hide = false
+    complete(); step(4)
+    assert(panel:IsShown() and not panel:IsDeparting())
+    if not drawer then assert(text("Cleared for departure")) end
+    open(1); ready()
+    if drawer then
+        barButton(343):Click(); step(.24)
+        assert(not panel:IsShown() and bar:IsShown())
+        bags.items[279950].count=1; refresh()
+        assert(not panel:IsShown() and text("12 / 13"))
+        barButton(302):Click()
+        row("drawer"):Click(); assert(not bar:IsShown())
+        row("drawer"):Click(); assert(bar:IsShown())
+    end
+    UnitFactionGroup = previous
+end
+
+local function savedDrawer()
+    setup(true,false,nil,170)
+    open(2)
+    absent("tool10498")
+    bags.skills[202] = 175; refresh()
+    assert(row("tool10498").data.on)
+    row("tool10498"):Click()
+    bags.skills[202] = 170; refresh(); absent("tool10498")
+    bags.skills[202] = 175; refresh()
+    assert(not row("tool10498").data.on)
+
+    local sky = find(function(o)
+        return o:GetParent()==PreflightBar and o.texture and o.texture:find("DrawerHorizon",1,true)
+    end)
+    local count = find(function(o) return o:GetParent()==PreflightBar and o.kind=="FontString" and o:GetText():find(" / ",1,true) end)
+    assert(near(count:GetRight()-PreflightBar:GetLeft(),291))
+    assert(sky:GetHeight()==42 and sky:GetWidth()==384)
+    assert(near(sky.uv[4]-sky.uv[3],42/88) and sky.uv[3]<.5 and sky.uv[4]>.5)
+    PreflightBar:Fire("OnDragStart")
+    PreflightBar:ClearAllPoints()
+    PreflightBar:SetPoint("BOTTOM",UIParent,"BOTTOM",0,0)
+    PreflightBar:Fire("OnDragStop")
+    assert(db.drawerAnchor == "BOTTOM")
+    setup(true,false,db)
+    assert(near(PreflightBar:GetBottom(),0) and near(panel:GetBottom(),PreflightBar:GetTop()))
+    open(2); assert(not row("tool10498").data.on)
+    open(1); absent("tool10498")
+    bags.drinks, bags.items[17031].count, bags.items[111] = 5,3,nil
+    refresh(); step(.3)
+    assert(panel:GetHeight()==66)
+    for _,lang in ipairs(P.languages) do
+        P.setLanguage(lang[1])
+        bags.items[279950].count=1; refresh()
+        bags.items[279950].count=2; refresh()
+        step(.7)
+        assert(panel:IsDeparting() and text(P.L("Cleared for takeoff")))
+        step(1.75)
+        assert(near(panel:GetBottom(),PreflightBar:GetTop()) and panel:GetHeight()<66)
+        step(.25)
+        assert(not panel:IsShown() and PreflightBar:IsShown())
+        barButton(343):Click(); step(.3)
+        assert(near(panel:GetBottom(),PreflightBar:GetTop()) and row("p279950").data.ok)
+    end
+end
+
+local function leftoverAmmo(drawer)
+    setup(drawer)
+    bags.ammo,bags.slots,bags.ammoStack,bags.rounds = 3,14,200,2785
+    bags.items[2512] = {name="Rough Arrow",count=37,wrongAmmo=true}
+    refresh()
+    assert(row("ammo").data.value=="13 / 14 full" and not row("ammo").data.ok)
+    bags.rounds=2800; refresh(); step(.3)
+    if drawer then absent("ammo") else assert(row("ammo").data.ok and row("ammo").data.value=="14 / 14 full") end
+    local warning = row("wrongAmmo")
+    assert(warning.data.value=="37" and warning.data.hint=="Arrows with a gun")
+    assert(warning.tip:find("37x Rough Arrow",1,true))
+    warning:Click()
+    local toggle = row("wrongAmmo")
+    assert(toggle.data.on and toggle.groupKey=="Supplies" and not toggle.modify:IsShown())
+    toggle:Click()
+    assert(db.enabled.wrongAmmo==false and row("ammo").data.on)
+    open(1); absent("wrongAmmo")
+    setup(drawer,false,db)
+    bags.ammo,bags.slots,bags.ammoStack,bags.rounds = 2,1,200,200
+    bags.items[2516] = {name="Light Shot",count=1,wrongAmmo=true}
+    refresh(); absent("wrongAmmo")
+    open(2);field(356):SetText("wrong ammo")
+    assert(not row("wrongAmmo").data.on)
+    row("wrongAmmo"):Click()
+    open(1)
+    assert(row("wrongAmmo").data.hint=="Shot with a bow or crossbow")
+    bags.items[2516]=nil; refresh(); step(.3)
+    if drawer then absent("wrongAmmo") else assert(row("wrongAmmo").data.ok) end
+end
+
+local function shopping(drawer)
+    local nearest, navigation = P.nearestVendor, TomTom
+    local marked
+    P.nearestVendor = function(ids)
+        if ids and ids[1] then return {name="Merchant "..ids[1],zone="Town",x=.35,y=.45,map=1429} end
+    end
+    TomTom={AddWaypoint=function(_,map,x,y,opts)
+        assert(map==1429 and x==.35 and y==.45)
+        marked=opts.title
+        return true
+    end}
+    setup(drawer)
+    local water=row("water")
+    assert(water.info:IsVisible() and water.info.tip:find("innkeeper"))
+    assert(water.waypoint:IsVisible() and water.waypoint:GetRight()<=water.info:GetLeft())
+    assert(water.action:IsVisible() and water.action.disabled and water.action.tip:find("Get 3"))
+    assert(water.waypoint:GetRight()<=water.action:GetLeft() and water.action:GetRight()<=water.info:GetLeft())
+    water.action:Click();assert(not marked)
+    water.waypoint:Click()
+    assert(marked=="Merchant 8766" and row("water")==water)
+    row("i17031").waypoint:Click()
+    assert(marked=="Merchant 17031")
+    bags.ammo,bags.slots,bags.ammoStack,bags.rounds=2,14,200,650
+    refresh()
+    row("ammo").waypoint:Click()
+    assert(marked=="Merchant 2512" and row("ammo").info.tip:find("bowyer"))
+    bags.ammo=3; refresh()
+    row("ammo").waypoint:Click()
+    assert(marked=="Merchant 2516" and row("ammo").info.tip:find("gunsmith"))
+    TomTom=nil; refresh()
+    local arrow = row("ammo").waypoint
+    assert(arrow:IsVisible() and arrow.tip:find("TomTom") and row("ammo").info:IsVisible())
+    marked=nil; arrow:Click()
+    assert(not marked and row("ammo").waypoint==arrow)
+    P.nearestVendor,TomTom=nearest,navigation
+end
+
+local function merchant(drawer)
+    setup(drawer)
+    local original, execute = P.action, P.execute
+    local clicks=0
+    P.interaction={}
+    P.action=function(r)
+        if r.key=="water" then return {icon="buy",tip="Buy 5 drinks"} end
+    end
+    P.execute=function(r,_,action)
+        assert(r.key=="water" and action.icon=="buy")
+        clicks=clicks+1
+        return true
+    end
+    refresh()
+    local function buy() row("water").action:Click() end
+    buy(); assert(clicks==1,"single click by default")
+    db.enabled.confirmActions=true
+    buy(); assert(clicks==1 and row("water").action.tip:find("Click again"))
+    buy(); assert(clicks==2)
+    buy(); refresh(); buy(); assert(clicks==2,"a new list cancels confirmation")
+    P.interaction={}; buy(); assert(clicks==2,"closed merchant")
+    open(2);open(1);buy();assert(clicks==2,"switching tabs cancels confirmation")
+    P.action,P.execute,P.interaction=original,execute,nil
+end
+
+minimap(true)
+minimap(false)
+packList()
+settings()
+drawerEditing()
+scrolling()
+scaling()
+for _,drawer in ipairs({false,true}) do
+    merchant(drawer)
+    shopping(drawer)
+    leftoverAmmo(drawer)
+    docking(drawer)
+    departure(drawer,"Alliance")
+    departure(drawer,"Horde")
+end
+savedDrawer()
+print("PASS: panel, drawer, docking, scrolling, editor, localization, search, takeoff and minimap")

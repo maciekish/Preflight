@@ -1,0 +1,621 @@
+-- From the repository root: SWICUI_DIR=../SwicUI lua5.1 tests/run.lua
+local root = os.getenv("SWICUI_DIR") or "../SwicUI"
+local wow = dofile(root.."/tests/wow.lua")
+wow.loadAddon(root.."/SwicUI","SwicUI")
+local assertions = 0
+local function eq(actual, expected, why)
+    assertions = assertions + 1
+    assert(actual == expected, (why or "mismatch")..": "..tostring(actual).." ~= "..tostring(expected))
+end
+local class, level, skills, bags, gear, pet, condition, unknown
+local data = {}
+local function define(id, classID, sub, min, stack, quality, reagent, price)
+    data[id]={classID,sub,min,stack,quality,reagent,price}
+end
+define(11,2,2); define(12,2,18); define(13,2,3); define(14,2,19)
+define(15,2,16); define(16,11,2); define(17,11,3)
+define(2512,6,2,1,200); define(2516,6,3,1,200)
+define(11285,6,2,40,200); define(6256,2,20)
+define(4470,7,0,1,20,1,true); define(17056,7,0,1,20,1,true)
+define(999,7,0,1,20,0,false,2); define(998,7,0,1,20,0,false,0)
+define(159,0,5,1); define(8766,0,5,45); define(8078,0,5,45)
+define(1645,0,5,35); define(500,0,5,1)
+define(117,0,5,1,20); define(723,7,0,1,20,1,true)
+Enum={BagIndex={ReagentBag=5}}
+C_Item={
+    GetItemInfo=function(id)
+        if unknown == id then return end
+        local d=data[id] or {}
+        return "Item "..id,"link",d[5] or 1,50,d[3] or 1,"","",d[4] or 1,"",1,
+            d[7] or 0,d[1] or 0,d[2] or 0,0,0,nil,d[6] or false
+    end,
+    GetItemInfoInstant=function(id)
+        if id=="Simple Wood" then return 4470 end
+        if type(id)=="number" then
+            local d=data[id] or {}
+            return id,"","","",1,d[1],d[2]
+        end
+    end,
+    DoesItemExistByID=function(id) return id==279950 or data[id]~=nil end,
+    GetItemSpell=function(id) if id==500 then return "Drink",1137 end end,
+}
+C_Container={
+    ContainerIDToInventoryID=function(b) return 19+b end,
+    GetContainerNumSlots=function(b) assert(b<=5); return bags[b] and bags[b].size or 0 end,
+    GetContainerNumFreeSlots=function(b) return bags[b].free or 0,bags[b].family end,
+    GetContainerItemInfo=function(b,i)
+        local slot=bags[b][i]
+        if slot then return {itemID=slot[1],stackCount=slot[2],hasNoValue=slot[3],
+            isBound=slot.bound,isLocked=slot.locked} end
+    end,
+}
+C_TradeSkillUI={GetProfessionInfoBySkillLineID=function() end}
+local recipes = {}
+C_SpellBook={IsSpellKnown=function(id) return recipes[id] == true end}
+C_PaperDollInfo={GetInventorySlotInfo=function(name) eq(name,"RangedSlot"); return 18 end}
+C_PetInfo={GetPetFoodTypes=function() return {"Meat"} end,
+    CanPetEatItem=function(id) return pet and (id==117 or id==723 or id==724) or false end}
+function GetInventoryItemID(_,i) return gear[i] end
+function GetInventoryItemDurability(i) if i==1 then return condition,100 end end
+function UnitClass() return class,class end
+local faction = "Alliance"
+function UnitFactionGroup() return faction end
+function UnitLevel() return level end
+function HasPetUI() return pet,pet end
+function UnitExists() return pet end
+function GetProfessions() return unpack(skills,1,5) end
+function GetProfessionInfo(id) return "",nil,300,nil,nil,nil,id end
+
+-- Load the shipping TOCs in dependency order, including the real event handler.
+local dependencies={}
+for line in io.lines("Preflight/Preflight.toc") do
+    local required=line:match("^##%s*Dependencies:%s*(.*)") or ""
+    for name in required:gmatch("[^,%s]+") do dependencies[name]=true end
+end
+eq(dependencies.SwicUI,true,"WoW must load SwicUI before Preflight")
+local events,registered={},{}
+function events:SetScript(kind,fn) eq(kind,"OnEvent"); self.dispatch=fn end
+function events:RegisterEvent(name) registered[name]=true end
+function CreateFrame() return events end
+SlashCmdList={}
+local P=wow.loadAddon("Preflight","Preflight")
+
+local client = "enUS"
+function GetLocale() return client end
+for _, lang in ipairs(P.languages) do
+    P.setLanguage(lang[1])
+    eq(P.locale,lang[1])
+    if lang[1] ~= "enUS" then
+        local catalog = P.translations[lang[1]]
+        local function arguments(text)
+            local parts = {}
+            for part in text:gmatch("%%[sd%%]") do parts[#parts+1] = part end
+            return table.concat(parts)
+        end
+        for key in pairs(P.translations.plPL) do
+            eq(type(catalog[key]), "string", key)
+            eq(arguments(catalog[key]),arguments(key),key)
+        end
+    end
+    eq(P.L("Repair to %d%%",80):find("80%s*%%") ~= nil,true)
+end
+client="esMX"; P.setLanguage(); eq(P.locale,"esES")
+client="ptPT"; P.setLanguage(); eq(P.locale,"ptBR")
+eq(P.L("Untranslated %s","key"),"Untranslated key")
+client="koKR"; P.setLanguage(); eq(P.locale,"enUS")
+P.setLanguage("plPL"); eq(P.L("Language"),"Język")
+client="enUS"; P.setLanguage()
+eq(P.defaults({}).scalePercent,75,"default panel scale")
+eq(P.defaults({scalePercent=90}).scalePercent,90,"saved scale")
+eq(P.scalePercent("invalid"),75)
+eq(P.scalePercent(0),65)
+eq(P.scalePercent(200),125)
+eq(P.scalePercent(93),95,"snap to five percent")
+local db, model, rows
+local function reset(c,l)
+    class,level,skills,bags,gear,pet,condition,unknown=c,l,{}, {},{},false,100,nil
+    db=P.defaults({})
+end
+local function scan()
+    model=P.checklist(P.scan(db.enabled.allConsumables),db)
+    rows={}
+    for _, list in ipairs({model[2],model[3]}) do
+        for _,row in ipairs(list) do
+            eq(rows[row.key],nil,"duplicate "..row.key)
+            rows[row.key]=row
+        end
+    end
+    return model.missing
+end
+for _, c in ipairs({"WARRIOR","ROGUE","MAGE","PRIEST","SHAMAN","PALADIN","HUNTER","WARLOCK","DRUID"}) do
+    for l=1,60 do
+        reset(c,l); scan()
+        eq(rows.water~=nil,c~="WARRIOR" and c~="ROGUE","water "..c)
+        eq(rows.food~=nil,c=="HUNTER" and l>=10)
+        eq(rows.i17032~=nil,c=="MAGE" and l>=40)
+        eq(rows.i17056~=nil,c=="MAGE" and l>=6 or c=="PRIEST" and l>=34)
+    end
+end
+
+-- Check actual recommended supplies, not only whether each class can render.
+for _,case in ipairs({
+    {"DRUID",30,17035,17034,2,true}, {"PRIEST",34,17056,nil,5,true},
+    {"MAGE",40,17032,nil,3,true}, {"SHAMAN",30,17030,nil,2,true},
+    {"PALADIN",52,21177,nil,10,true}, {"ROGUE",52,8927,8926,5,false},
+    {"WARLOCK",10,6265,nil,3,true}, {"WARRIOR",46,13442,5633,2,false},
+}) do
+    local c,l,id,old,goal,on=unpack(case,1,6)
+    reset(c,l-1); scan(); eq(rows["i"..id],nil,c.." before unlock")
+    level=l; scan()
+    eq(rows["i"..id].goal,goal,c.." target"); eq(rows["i"..id].on,on,c.." default")
+    if old then eq(rows["i"..old],nil,c.." replaced tier") end
+end
+for _,case in ipairs({{1,159},{5,1179},{15,1205},{25,1708},{35,1645},{45,8766},{60,8766}}) do
+    local tier,water=P.waterTarget(case[1])
+    eq(tier,math.min(45,case[1])); eq(water,case[2])
+end
+
+reset("WARRIOR",35)
+skills={186,356}
+scan()
+eq(P.shoppingTips(rows.tool2901),"Try a trade supplies vendor.")
+eq(P.shoppingTips(rows.pole),"Try a trade supplies vendor.")
+reset("HUNTER",35)
+gear[18],gear[20],gear[0]=11,16,2512
+bags[0]={size=4,{2512,200},{159,20},{1645,5},{117,1}}
+bags[1]={size=2,family=1,{2512,200},{2512,199}}
+bags[6]={size=1,{117,20}}
+scan()
+eq(rows.food.ok,false); eq(rows.food.value,"Call pet")
+eq(rows.ammo.ok,true); eq(rows.ammo.value,"2 / 2 full","cap progress at quiver size")
+pet=true; bags[0][1][2]=199; bags[1][2]={11285,200}; scan()
+eq(rows.ammo.ok,false,"over-level arrows"); eq(rows.food.value,"1 / 2","no bank")
+eq(rows.ammo.value,"1 / 2 full")
+bags[0][1][2]=200; bags[1][2]={2512,200}; gear[18]=12; scan(); eq(rows.ammo.ok,true)
+-- Family information can be absent. Inspect the equipped bag, not its contents.
+bags[1].family=nil; bags[1].free=1; bags[1][2]=nil
+bags[2]={size=3,free=2,{2512,200}}
+bags[3]={size=3,free=3,family=8}
+scan(); eq(rows.ammo.value,"2 / 2 full"); eq(rows.space.value,"2 / 8")
+bags[1].free=0; bags[1][2]={2512,200}; bags[2],bags[3]=nil,nil
+scan(); eq(rows.ammo.ok,true)
+gear[18]=13; scan(); eq(rows.ammo.ok,false); eq(rows.ammo.value,"No ammo pouch")
+bags[1].family=2; gear[20]=17; scan(); eq(rows.ammo.ok,false)
+bags[1][1],bags[1][2]={2516,200},{2516,200}; scan(); eq(rows.ammo.ok,true)
+eq(rows.wrongAmmo and rows.wrongAmmo.on,true,"wrong ammo enabled by default")
+eq(rows.wrongAmmo.ok,false,"full pouch does not hide leftover arrows")
+eq(rows.wrongAmmo.value,"200","exclude the mirrored slot")
+eq(rows.wrongAmmo.hint,"Arrows with a gun")
+gear[18]=14; scan(); eq(rows.ammo.value,nil,"wand")
+eq(rows.wrongAmmo.value,nil,"wand ignores both kinds")
+gear[18]=15; scan(); eq(rows.ammo.value,nil,"thrown")
+eq(rows.wrongAmmo.value,nil,"thrown ignores both kinds")
+gear[18]=11; db.enabled.loose=true; db.targets.loose=201; scan()
+eq(rows.ammo.value,"200 / 201","do not double count")
+eq(rows.wrongAmmo.value,"400","swap to bow includes leftover stacks in specialty bag")
+eq(rows.wrongAmmo.hint,"Shot with a bow or crossbow")
+bags[5]={size=4,free=3,{723,1}}; scan()
+eq(rows.food.ok,true); eq(rows.bank.ok,true); eq(rows.space.value,"0 / 8")
+bags[5][1]={723,2}; scan(); eq(rows.bank.tip,"1x Item 723")
+define(724,12,0,1,20)
+bags[0][4]={724,5}; scan()
+eq(rows.food.value,"2 / 2","quest items are not rations")
+eq(rows.bank.ok,true,"ordinary meat is still needed")
+db.enabled.food=false; scan(); eq(rows.bank.tip,"2x Item 723")
+pet=false; scan(); eq(rows.food.ok,false)
+
+-- Progress is measured in stacks, not occupied slots. Rearranging bags
+-- must never change the result, even when the last stack is split.
+reset("HUNTER",35)
+gear[18],gear[20],gear[0]=13,17,2516
+bags[1]={size=14,family=2,{2516,185}}
+for i=2,14 do bags[1][i]={2516,200} end
+bags[0]={size=3,{2512,200}}
+bags[6]={size=1,{2516,200}}
+scan(); eq(rows.ammo.ok,false); eq(rows.ammo.value,"13 / 14 full")
+bags[0][2]={2516,14}
+scan(); eq(rows.ammo.ok,false,"one short"); eq(rows.ammo.value,"13 / 14 full")
+bags[0][2][2]=15
+scan(); eq(rows.ammo.ok,true,"185 + 15 completes the last stack")
+eq(rows.ammo.value,"14 / 14 full"); eq(rows.wrongAmmo.ok,false)
+bags[0][3],bags[1][2]=bags[1][2],nil
+scan(); eq(rows.ammo.ok,true,"moving a stack changes nothing")
+bags[1][1],bags[0][2]={2516,200},{2516,200}
+scan(); eq(rows.ammo.value,"14 / 14 full")
+bags[0],bags[1]={size=1},{size=14,family=2}
+scan(); eq(rows.ammo.ok,false); eq(rows.ammo.value,"0 / 14 full")
+define(9002,6,3,1,100)
+bags[1].size=2
+bags[0][1],bags[1][1]={9002,100},{9002,99}
+scan(); eq(rows.ammo.ok,false); eq(rows.ammo.value,"1 / 2 full")
+bags[1][1][2]=100
+scan(); eq(rows.ammo.ok,true,"use the item stack limit, not a constant")
+bags[2]={size=1,family=2}
+scan(); eq(rows.ammo.ok,false); eq(rows.ammo.value,"2 / 3 full")
+unknown=9002; scan(); eq(model.loading,true); eq(rows.ammo.ok,nil,"wait for stack data")
+unknown=nil; scan(); eq(rows.ammo.value,"2 / 3 full")
+bags[2]=nil
+bags[0][1]={2516,200}
+scan(); eq(rows.ammo.value,"1 / 2 full","mixed stack limits use the larger capacity")
+bags[0][1],bags[1][1]=bags[1][1],bags[0][1]
+scan(); eq(rows.ammo.value,"1 / 2 full","bag order cannot affect capacity")
+bags[0].size=2; bags[0][2]={9002,100}
+scan(); eq(rows.ammo.ok,true,"combined count reaches 400")
+
+-- Count incompatible units across bags even when the refill check is off.
+reset("WARRIOR",30)
+gear[18]=13
+db.enabled.ammo=false
+bags[0]={size=3,{2512,17},{11285,4},{2516,5}}
+bags[1]={size=1,{2512,3}}
+bags[6]={size=1,{2512,200}}
+define(9001,6,0,1,200)
+bags[2]={size=1,{9001,30}}
+local mixed=scan()
+eq(rows.wrongAmmo.value,"24","include high-level wrong type, ignore bank and unrelated subclasses")
+eq(rows.wrongAmmo.tip:find("20x Item 2512",1,true)~=nil,true,"merged tooltip")
+eq(rows.wrongAmmo.tip:find("4x Item 11285",1,true)~=nil,true)
+eq(rows.wrongAmmo.tip:find("Item 2516",1,true),nil)
+db.enabled.wrongAmmo=false; db=P.defaults(db)
+eq(scan(),mixed-1,"saved opt-out")
+eq(rows.wrongAmmo.on,false)
+db.enabled.wrongAmmo=true
+gear[18]=12; scan()
+eq(rows.wrongAmmo.value,"5","crossbow flags only shot, not over-level arrows")
+gear[18]=nil; scan(); eq(rows.wrongAmmo.value,nil,"empty ranged slot")
+gear[18]=13; bags[0][2],bags[1]=nil,nil
+unknown=2512; scan()
+eq(model.loading,true); eq(rows.wrongAmmo.value,nil,"unresolved item is not an all-clear")
+unknown=nil; scan(); eq(rows.wrongAmmo.value,"17")
+bags[0][1]=nil; scan(); eq(rows.wrongAmmo.ok,true,"last stray stack removed")
+eq(rows.wrongAmmo.value,"Clear")
+db.enabled.ammo=true; scan(); eq(rows.ammo.ok,false,"no matching bag still fails refill")
+eq(rows.wrongAmmo.ok,true)
+
+reset("MAGE",45)
+bags[0]={size=8,{17056,5},{8766,2},{8078,2},{1645,20},{500,1},{999,3},{998,3},{4470,2}}
+scan()
+eq(rows.water.ok,true); eq(rows.water.value,"5 / 5")
+eq(rows.junk.tip,"3x Item 999"); eq(rows.bank.tip,"2x Item 4470")
+local function search(text)
+    return P.searchSettings(P.sections(model[2],true,false),text)
+end
+eq(rows.camping.on,false); eq(rows.camping.goal,2); eq(rows.i4471,nil)
+eq(#search("CaMpFiRe")[1].rows,1,"one campfire bundle")
+eq(search("camp 4470")[1].rows[1].key,"camping")
+eq(search("tinder")[1].rows[1].key,"camping")
+eq(P.defaults({enabled={i4470=true}}).enabled.camping,true)
+eq(P.defaults({enabled={i4471=true}}).enabled.camping,true)
+eq(P.defaults({enabled={i4471=true,camping=false}}).enabled.camping,false)
+eq(P.defaults({targets={i4470=7}}).targets.camping,7)
+eq(#search("["),0,"literal search")
+eq(#P.searchSettings({{name="Camp",rows={{label="Łódź"}}}},"ŁÓDŹ"),1)
+eq(#P.searchSettings({{name="Camp",rows={{label="Раскрывающаяся панель"}}}},"раскрывающаяся"),1)
+bags[0][8][2]=6
+db.enabled.camping=true; bags[0][6][3]=true; scan()
+eq(rows.bank.ok,true,"reserve all six, not just the target"); eq(rows.junk.ok,true)
+eq(rows.camping.ok,false); eq(rows.camping.hint,"1× Item 4471")
+bags[0][7]={4471,1};scan();eq(rows.camping.ok,true)
+db.pack={4470};db.targets.p4470=8;scan()
+eq(rows.camping.goal,8);eq(rows.camping.hint,"2× Item 4470")
+for _,r in ipairs(model[1]) do assert(r.key~="p4470","avoid duplicate component") end
+db.pack={};scan();eq(rows.camping.goal,2)
+level=44; scan(); eq(rows.water.value,"21 / 5")
+skills[4]=356; gear[16]=6256; scan(); eq(rows.pole.ok,true)
+gear[16]=nil; scan(); eq(rows.pole.ok,false)
+bags[0][1]={6256,1}; scan(); eq(rows.pole.ok,true)
+skills={164,202,129,356,185}; scan()
+eq(rows.tool5956.ok,false); eq(rows.tool6219.ok,false); eq(rows.kits.on,false)
+eq(search("blacksmithing")[1].children[1].key,164)
+-- One parent, independent skills. A shared tool is visible in each
+-- eligible profession, but has one target and one checklist entry.
+local function sections()
+    local groups = P.sections(model[2],true,false)
+    local lookup = {}
+    for _,g in ipairs(groups) do
+        lookup[g.key] = g
+        for _,child in ipairs(g.children or {}) do lookup[child.key] = child end
+    end
+    return lookup
+end
+local groups = sections()
+eq(groups.Tools,nil);eq(groups.Trades,nil)
+eq(groups[164].rows[1],rows.tool5956);eq(groups[202].rows[1],rows.tool5956)
+eq(groups[129].rows[1].profession,129);eq(rows.kits.profession,185)
+eq(rows.i279950.profession,202);eq(rows.pole.profession,356)
+local total = 0
+for _,child in ipairs(groups.Tradeskill.children) do total=total+#child.rows end
+eq(total,#groups.Tradeskill.rows+1)
+db.collapsed.Tradeskill=true;db.collapsed[164]=true
+local before=model.missing
+eq(scan(),before,"collapsing is not disabling")
+skills={197,165};scan();groups=sections()
+eq(rows.i2320.profession,197);eq(rows.i2320.also,165)
+eq(groups[164],nil);eq(groups[202],nil)
+skills={171,333};scan();groups=sections()
+eq(groups[333].rows[1],rows.rod);eq(groups[171].rows[1],rows.transmute)
+skills={};scan();eq(sections().Tradeskill,nil)
+skills={393,186}; gear[16]=12709; scan()
+eq(rows.tool7005.ok,false); eq(rows.tool2901.ok,false); eq(rows.tool5956,nil)
+level=58;scan();eq(rows.tool7005.ok,true)
+skills={2941,2946};level=45;gear[16]=260811;scan()
+eq(rows.tool5956.ok,true);eq(rows.tool2901.ok,true);eq(rows.tool6219.ok,true)
+bags[0][7]=nil; scan()
+eq(rows.camping.ok,false,"army knife is not tinder")
+skills={333};gear[16]=nil;bags[0][1]={16207,1};scan()
+eq(rows.rod.ok,true);eq(rows.rod.label,"Item 16207");eq(rows.rod1,nil)
+eq(rows.rod.setting,"Enchanting rod")
+local rank
+C_TradeSkillUI.GetProfessionInfoBySkillLineID=function() return {skillLevel=rank} end
+for _, case in ipairs({
+    {1,1,6218},{9,100,6218},{10,99,6218},{10,100,6339},{19,150,6339},
+    {20,150,11130},{20,199,11130},{20,200,11145},{34,290,11145},
+    {35,289,11145},{35,290,16207},
+}) do
+    level,rank=case[1],case[2];scan()
+    eq(rows.rod.label,"Item "..case[3]);eq(rows.rod.on,true);eq(rows.rod.ok,true)
+    eq(rows.rod5,nil,"one toggle")
+end
+bags[0][1]={6218,1};scan();eq(rows.rod.ok,false,"lower rod")
+db.enabled.rod=false;level=60;scan();eq(rows.rod.on,false)
+eq(P.defaults({enabled={rod1=false}}).enabled.rod,false)
+eq(P.defaults({enabled={rod1=false,rod3=true}}).enabled.rod,true)
+reset("MAGE",1)
+skills={202,171};rank=1;scan()
+eq(rows.tool5956,nil);eq(rows.tool6219,nil);eq(rows.transmute,nil)
+rank=50;scan();eq(rows.tool6219.on,true);eq(rows.tool10498,nil)
+rank=170;level=35;scan();eq(rows.tool10498,nil,"no Adjustor at 170 without a special recipe")
+eq(db.enabled.tool10498,nil,"do not spend the one-time unlock early")
+rank=174;scan();eq(rows.tool10498,nil)
+rank=175;level=19;scan();eq(rows.tool10498,nil)
+level=20;scan();eq(rows.tool10498.on,true);eq(db.enabled.tool10498,true,"remember the unlock")
+db.enabled.tool10498=false
+db=P.defaults(db);rank=225;level=40;scan();eq(rows.tool10498.on,false,"respect Off after reload and skill gain")
+skills={};scan();eq(rows.tool10498,nil)
+skills={2941,171};rank=170;scan();eq(rows.tool10498,nil)
+rank=175;scan();eq(rows.tool10498.on,false,"relearning does not override Off")
+for _,case in ipairs({{1293088,125},{1286796,140}}) do
+    db=P.defaults({})
+    local id,required=case[1],case[2]
+    rank=required;level=20;scan();eq(rows.tool10498,nil,"not learned")
+    recipes[id]=true
+    rank=required-1;scan();eq(rows.tool10498,nil)
+    rank=required;level=9;scan();eq(rows.tool10498,nil)
+    level=10;scan();eq(rows.tool10498.on,true,"known early recipe")
+    db.enabled.tool10498=false
+    recipes[id]=nil;rank=175;level=35;scan();eq(rows.tool10498.on,false,"no second unlock")
+end
+db=P.defaults({enabled={tool10498=false}})
+rank=175;scan();eq(rows.tool10498.on,false,"beta 6 opt-out")
+db=P.defaults({})
+level=20;rank=224;scan();eq(rows.transmute,nil)
+rank=225;scan();eq(rows.transmute.on,true)
+level=45; rank=274; gear[1]=13503; scan(); eq(rows.transmute.ok,false)
+rank=275; scan(); eq(rows.transmute.ok,true)
+level=45;rank=300
+skills={};skills[4]=2943;bags[0]={size=1,{19970,1}};define(19970,2,20)
+rank=40
+scan();eq(rows.pole.ok,false,"too little Fishing skill")
+gear[1]=123; condition=89; db.targets.repair=90; scan(); eq(rows.repair.ok,false)
+condition=90; scan(); eq(rows.repair.ok,true)
+
+reset("MAGE",60)
+for _,case in ipairs({
+    {129,279968,279940,279951},{164,279944,279988,279955},{165,279978,279941,279945,125},
+    {171,279956,279970,279990},{182,279962,279964,279947},{186,279960,279948,279952},
+    {197,279973,279943,279959},{202,279950,279949},{333,279976,279985,279987},
+    {356,279967,279965,279966},{393,279979,279969,279938},
+}) do
+    local key = "i"..case[2]
+    skills={case[1]}; bags[0]={size=1,{case[3],1}}
+    rank=19; scan(); eq(rows[key],nil)
+    rank=20; scan(); eq(rows[key].on,false); eq(rows[key].profession,case[1])
+    rank=(case[5] or 140)-1; scan(); eq(rows[key].ok,false)
+    rank=rank+1; scan(); eq(rows[key].ok,true)
+    bags[0][1]={case[4] or 279989,1}
+    rank=299;scan();eq(rows[key].ok,false)
+    rank=300;scan();eq(rows[key].ok,case[4]~=nil)
+    if not case[4] then eq(rows.i279989.ok,true,"workbench is not a bot") end
+end
+skills={197}; faction="Horde"; scan(); eq(rows.i279973,nil);eq(rows.i279972.profession,197)
+faction="Alliance";skills={185};scan();eq(rows.i279982.on,false);eq(rows.i279957.on,false)
+skills={202}; db.enabled.i279949=true; bags[0][1]={279950,1};scan()
+eq(rows.i279949.ok,false,"do not weaken an explicit Repair Bot request")
+
+reset("MAGE",60)
+define(118,0,1,1,5); define(4604,0,5,1,20,1,true)
+bags[0]={size=7,{117,3},{117,4},{117,10},{159,1},{118,2},{4604,5},{8078,20}}
+bags[6]={size=1,{117,1}}
+local pantry=P.scan()
+eq(pantry.supplySlots,5,"food and drink stacks, not pieces, potions, reagents or bank")
+eq(pantry.items[117].supplySlots,3); eq(pantry.mergeableSlots,2)
+scan(); eq(rows.foodSlots.on,false); eq(rows.foodSlots.goal,4)
+db.enabled.foodSlots=true;scan();eq(rows.foodSlots.ok,false);eq(rows.foodSlots.value,"5 / 4")
+eq(rows.foodSlots.hint,"Merge stacks: save 2")
+db.targets.foodSlots=5;scan();eq(rows.foodSlots.ok,true)
+bags[0][1][2]=20;bags[0][2][2]=20
+db.targets.foodSlots=4;scan();eq(rows.foodSlots.hint,"Slots over limit: 1")
+
+eq(rows.allConsumables.on,false)
+define(13511,0,3,1,20); define(6149,0,1,1,5); define(4306,7,5,1,20,1,true)
+bags[0]={size=7,{117,3},{117,4},{13511,1},{6149,2},{6149,2},{159,20},{4306,2}}
+scan();eq(rows.foodSlots.value,"3 / 4"); eq(rows.foodSlots.ok,true)
+eq(#search("food & drink slots")[1].rows,2,"slot limit and scope stay together")
+db.enabled.allConsumables=true;scan();eq(rows.foodSlots.value,"6 / 4")
+eq(rows.foodSlots.label,"Consumable slots"); eq(rows.foodSlots.ok,false)
+eq(rows.foodSlots.hint,"Merge stacks: save 2")
+eq(P.scan(true).mergeableSlots,2)
+db.enabled.allConsumables=false;scan();eq(rows.foodSlots.ok,true)
+
+-- Occupied slots include locked stacks. Merge hints must not combine stacks
+-- with different binding rules, different items or a lock in progress.
+define(5845,15,0,1,20)
+bags[0]={size=5,{117,5,bound=true},{117,5},{117,5,locked=true},{5845,2},{117,20}}
+pantry=P.scan(); eq(pantry.supplySlots,5); eq(pantry.mergeableSlots,0)
+bags[0][3].locked=false; eq(P.scan().mergeableSlots,1)
+bags[0][1].bound=false; eq(P.scan().mergeableSlots,2)
+
+reset("WARRIOR",35)
+bags[0]={size=12}
+for i=1,12 do
+    define(8000+i,7,0,1,20,1,true)
+    bags[0][i]={8013-i,1}
+end
+scan(); eq(rows.bank.value,"Types: 12")
+eq(rows.bank.hint,"1x Item 8001  + 11")
+eq(rows.bank.tip:match("1x Item 8010\n%+%d+$"),"1x Item 8010\n+2","sorted and capped tooltip")
+eq(#P.sections(model[1],false,true)[1].rows,1,"only failed checks")
+db.pack={8001,999}; bags[0][12]={999,5}; scan()
+eq(rows.junk.ok,true,"protect active pack items")
+eq(rows.p8001.ok,false);eq(rows.p999.ok,true)
+db.enabled.p999=false; scan(); eq(rows.junk.ok,false,"paused pack items no longer reserved")
+
+local id,n=P.parse("2x |cffffffff|Hitem:279950:0:0|h[Reagent Bot]|h|r","1")
+eq(id,279950); eq(n,2)
+eq(P.parse("2x [Reagent Bot]","1"),279950)
+eq(P.parse("279950","0"),nil); eq(P.parse("999999999999","1"),nil)
+eq(P.parse("|Hspell:123|h[Test]|h","1"),nil); eq(P.parse("2512","2"),2512)
+for _,input in ipairs({"  [Simple Wood] ","item:4470:0","https://www.wowhead.com/classic/item=4470/simple-wood"}) do
+    id,n=P.parse(input,"99999"); eq(id,4470); eq(n,99999)
+end
+for _,input in ipairs({"","[Uncached item]","0","1234567","0x 4470"}) do
+    eq(P.parse(input,"1"),nil,"invalid item or prefix")
+end
+for _,amount in ipairs({"-1","1.5","100000","many"}) do
+    eq(P.parse("4470",amount),nil,"invalid quantity "..amount)
+end
+reset("MAGE",60)
+db.targets.i17032=5; db.pack={17032}; db.targets.p17032=9
+scan();eq(rows.i17032,nil);eq(rows.p17032.goal,9)
+db.pack={};scan();eq(rows.i17032.goal,5)
+reset("WARRIOR",30)
+db.pack={279950}; db.targets.p279950=2
+bags[0]={size=2,{279950,1},{279950,1}}
+eq(scan(),0); bags[0][2]=nil; eq(scan(),1)
+db.enabled.p279950=false; eq(scan(),0)
+unknown=279950; eq(scan(),1,"unknown cannot mean ready")
+
+-- Real event loop with a fake clock and a panel spy.
+local queue,clock,rest,combat,shown,pops={},0,false,false,false,0
+local scans,displays,latest,departing,open=0,0
+local readBags=P.scan
+function P.scan(...)
+    scans=scans+1
+    return readBags(...)
+end
+function GetTime() return clock end
+function IsResting() return rest end
+function InCombatLockdown() return combat end
+local dead=false
+function UnitIsDeadOrGhost() return dead end
+function UnitOnTaxi() return false end
+C_Timer={After=function(_,fn) queue[#queue+1]=fn end}
+local function fire(event,arg)
+    assert(registered[event],"missing event registration: "..event)
+    events:dispatch(event,arg)
+end
+local function flush()
+    local old=queue
+    queue={};clock=clock+1
+    for _,fn in ipairs(old) do fn() end
+end
+local function crossing(value)
+    rest=value; fire("PLAYER_UPDATE_RESTING"); flush()
+end
+local lastTab,resets=nil,0
+P.panel=function(_,_,toggle)
+    open=toggle
+    return {IsShown=function() return shown end,
+        IsDeparting=function() return departing end,
+        Hide=function() shown,departing=false,false end,
+        ResetPosition=function() resets=resets+1 end,
+        Display=function(_,state,index,automatic)
+            displays,latest=displays+1,state
+            if index then shown,departing,lastTab=true,false,index end
+            if automatic then pops=pops+1; assert(index==1 and state.missing>0 and not state.loading) end
+        end}
+end
+reset("WARRIOR",1)
+PreflightDB=db
+fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD"); flush()
+eq(pops,0,"outdoor login")
+eq(displays,1,"initialize drawer bar"); eq(latest.missing,0); eq(shown,false)
+crossing(true); crossing(false); eq(pops,0,"ready stays quiet")
+bags[0]={size=1,{999,1}}; crossing(true)
+eq(latest.missing,1,"bar stays current"); eq(shown,false)
+combat=true; crossing(false); eq(pops,0)
+bags[0][1]=nil; combat=false; fire("PLAYER_REGEN_ENABLED"); flush()
+eq(pops,0,"recheck after combat")
+bags[0][1]={999,1}; crossing(true); unknown=999; crossing(false); eq(pops,0)
+eq(latest.loading,true,"pending data does not pop")
+unknown=nil; fire("GET_ITEM_INFO_RECEIVED",999); flush(); eq(pops,1)
+eq(scans,displays,"one scan and display per drawer update")
+shown=false; crossing(true); crossing(false); eq(pops,1,"boundary bounce")
+eq(shown,false,"bounce keeps drawer collapsed")
+clock=clock+61; crossing(true); crossing(false); eq(pops,2)
+shown=false;define(997,7,0,1,20,0,false,2)
+bags[0][1]={997,1}; crossing(true);crossing(false)
+eq(pops,3,"different junk, same count")
+shown=false; db.enabled.exit=false; clock=clock+61; crossing(true); crossing(false)
+eq(pops,3,"disabled")
+local baseline=scans
+bags[0][1]=nil
+fire("BAG_UPDATE_DELAYED"); fire("BAG_UPDATE_DELAYED"); fire("PLAYER_EQUIPMENT_CHANGED"); flush()
+eq(scans,baseline+1,"coalesced bar refresh"); eq(latest.missing,0); eq(shown,false)
+db.enabled.drawer=false
+fire("BAG_UPDATE_DELAYED"); crossing(true); crossing(false)
+eq(scans,baseline+1,"hidden window stays idle")
+db.enabled.exit=true
+bags[0][1]={999,1}; crossing(true); crossing(false)
+eq(pops,4,"window still opens on exit")
+bags[0][1]=nil; fire("BAG_UPDATE_DELAYED"); flush(); eq(latest.missing,0)
+departing=true; SlashCmdList.PREFLIGHT("")
+eq(shown,true,"slash reopens during takeoff"); eq(departing,false)
+departing=true; open()
+eq(shown,true,"minimap reopens during takeoff"); eq(departing,false)
+Preflight_Toggle(); eq(shown,false,"toggle still closes normally")
+SlashCmdList.PREFLIGHT("  ChEcKs  "); eq(lastTab,2)
+SlashCmdList.PREFLIGHT("pack"); eq(lastTab,3)
+SlashCmdList.PREFLIGHT("reset"); eq(lastTab,1); eq(resets,1)
+Preflight_Toggle(); eq(shown,false)
+local realPrint,notice=print
+print=function(text) notice=text end
+combat=true; Preflight_Toggle(); combat=false
+print=realPrint
+eq(notice,"Preflight: Open after combat."); eq(shown,false)
+
+-- A cancelled crossing must not pop later, and an arrival is opt-in.
+bags[0][1]={999,1}; clock=clock+61
+dead=true; crossing(true); crossing(false); dead=false
+fire("BAG_UPDATE_DELAYED"); flush(); eq(pops,4,"dead players stay quiet")
+combat=true; crossing(true); crossing(false); crossing(true)
+combat=false; fire("PLAYER_REGEN_ENABLED"); flush(); eq(pops,4,"returned to rest while in combat")
+db.enabled.exit=false;db.enabled.enter=true
+crossing(false); crossing(true); eq(pops,5,"opt-in arrival"); eq(shown,true)
+
+baseline=scans
+fire("UNIT_PET","party1"); fire("GET_ITEM_INFO_RECEIVED",7777); flush()
+eq(scans,baseline,"irrelevant events do not scan")
+unknown=17032; eq(P.itemName(17032),"Item #17032"); eq(P.loadingNames[17032],true)
+unknown=nil; fire("GET_ITEM_INFO_RECEIVED",17032); flush()
+eq(scans,baseline+1); eq(P.loadingNames[17032],nil); eq(P.itemName(17032),"Item 17032")
+for _,event in ipairs({"UNIT_PET","PET_BAR_UPDATE","NEW_RECIPE_LEARNED","SKILL_LINES_CHANGED",
+    "PLAYER_LEVEL_UP","UPDATE_INVENTORY_DURABILITY"}) do
+    baseline=scans
+    fire(event,"player"); flush(); eq(scans,baseline+1,event)
+end
+eq(P.defaults({enabled={confirmActions=true}}).enabled.confirmActions,true)
+fire("MERCHANT_SHOW"); flush()
+eq(P.merchantOpen,true); eq(P.bankOpen,false)
+local interaction=P.interaction
+fire("MERCHANT_UPDATE"); fire("PLAYER_MONEY"); flush()
+fire("MERCHANT_CLOSED"); flush()
+eq(P.interaction~=interaction,true);eq(P.merchantOpen,false)
+fire("BANKFRAME_OPENED"); flush(); eq(P.bankOpen,true);eq(P.merchantOpen,false)
+fire("BANKFRAME_CLOSED"); flush();eq(P.bankOpen,false)
+baseline=scans
+fire("BAG_UPDATE_DELAYED"); fire("PLAYER_LEAVING_WORLD"); flush()
+fire("UNIT_PET","player"); flush(); eq(scans,baseline,"no stale scans during transfer")
+fire("PLAYER_ENTERING_WORLD"); flush()
+eq(scans,baseline+1); eq(pops,5,"same rest state is not a new arrival")
+print("PASS: "..assertions.." assertions (including all 9 classes x 60 levels)")

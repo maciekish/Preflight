@@ -1,0 +1,339 @@
+local _, P = ...
+local L = P.L
+P.scalePercent = SwicUI.scalePercent
+function P.searchSettings(groups, text)
+    return SwicUI.search(groups, text, L)
+end
+
+function P.defaults(db)
+    db.scalePercent = P.scalePercent(db.scalePercent)
+    db.enabled = db.enabled or {}
+    db.targets = db.targets or {}
+    db.pack = db.pack or {}
+    db.collapsed = db.collapsed or {}
+    db.checklistCollapsed = db.checklistCollapsed or {}
+    if db.enabled.camping == nil and (db.enabled.i4470 or db.enabled.i4471) then
+        db.enabled.camping = true
+    end
+    db.targets.camping = db.targets.camping or db.targets.i4470
+    -- Beta 1 stored separate rod toggles. An explicit higher-tier choice
+    -- wins; defaults were never written. Keep old keys for a safe rollback.
+    if db.enabled.rod == nil then
+        for i=5,1,-1 do
+            local old = db.enabled["rod"..i]
+            if old ~= nil then db.enabled.rod = old; break end
+        end
+    end
+    return db
+end
+
+local function listItems(items)
+    table.sort(items)
+    local n = #items
+    if n > 10 then
+        return table.concat(items, "\n", 1, 10) .. "\n+" .. (n - 10)
+    end
+    return table.concat(items, "\n")
+end
+
+function P.checklist(s, db)
+    local checks, custom, ready, todo, keep = {}, {}, {}, {}, {}
+    local function add(section, key, label, tip, on, goal)
+        local enabled = db.enabled[key]
+        if enabled == nil then
+            enabled = on
+            -- Tool rows only exist once eligible. Record that first unlock;
+            -- a saved false is a decision, even after relearning the skill.
+            if section == "Tools" and on then db.enabled[key] = true end
+        end
+        local row = {section=section, key=key, label=label, tip=tip, on=enabled,
+                     goal=goal and (db.targets[key] or goal)}
+        if P.merchantOpen then row.restockState = s end
+        local dest = section == "Pack" and custom or checks
+        dest[#dest+1] = row
+        return row
+    end
+    local bundled = {}
+    local function status(row, ok, value, hint)
+        row.ok, row.value, row.hint = ok, value, hint
+        if row.on and not bundled[row.key] then
+            local dest = ok and ready or todo
+            dest[#dest+1] = row
+        end
+    end
+    local function count(row, n)
+        local goal = row.goal or 1
+        local text = row.goal and (n .. " / " .. goal) or (n >= goal and L("Packed") or L("Missing"))
+        status(row, n >= goal, text, n < goal and L("Pack %d more", goal-n) or nil)
+    end
+    local function group(section, key, label, ids, tip, optional, goal)
+        local row = add(section, key, label, tip, not optional, goal)
+        local n = 0
+        for _, id in ipairs(ids) do
+            if row.on then keep[id] = true end
+            n = n + (s.items[id] and s.items[id].count or 0)
+            if not goal and s.worn[id] then n = n + 1 end
+        end
+        count(row, n)
+        return row
+    end
+    local packed = {}
+    for _, id in ipairs(db.pack) do packed[id] = true end
+    local function item(section, id, amount, purpose, optional, tool)
+        -- A personal entry replaces, rather than duplicates, a suggestion.
+        if section ~= "Pack" and packed[id] then return end
+        local goal
+        if not tool then goal = amount end
+        local row = group(section, (section == "Pack" and "p" or "i")..id, P.itemName(id), {id}, purpose, optional, goal)
+        row.id = id
+        row.carried = s.items[id] and s.items[id].count or 0
+        return row
+    end
+
+    add("Display", "drawer", L("Drawer layout"), L("Keep a compact bar on screen. Expand it to see remaining checks."), true)
+    add("Display", "minimap", L("Minimap button"), L("Left-click: checklist. Right-click: settings."), true)
+    add("Display", "exit", L("Show on leaving rest"), L("Open when the resting Zzz disappears. Waits for combat to end."), true)
+    add("Display", "enter", L("Show on entering rest"), L("Also open in town or when logging in rested."), false)
+    add("Display", "hide", L("Auto-close when clear"), L("Play the takeoff animation and collapse the checklist when the last task clears."), true)
+    add("Town", "confirmActions", L("Confirm actions"), L("Click twice to buy, sell, repair or bank items."), false)
+    local bank = add("Town", "bank", L("Bank reagents"), L("Crafting materials still carried. Active supplies are kept."), true)
+    local junk = add("Town", "junk", L("Sell junk"), L("Poor-quality items with a vendor price. Tracked items are kept."), true)
+    local disenchant
+    if s.disenchant then
+        local title = L("Disenchant soulbound items")
+        disenchant = add("Town","disenchant",title,title,true)
+    end
+    local gear = add("Town", "repair", L("Repair gear"), L("Minimum durability of your most worn equipped item (%)."), true, 100)
+    gear.max = 100
+    status(gear, s.condition >= gear.goal, s.condition .. "%", L("Repair to %d%%", gear.goal))
+    local space = add("Town", "space", L("Free bag slots"), L("General storage only; excludes specialty bags."), false, 8)
+    count(space, s.free)
+    space.hint = L("Free %d more slots", space.goal-s.free)
+
+    local arrows = s.ammo == 2
+    local ammo = add("Supplies", "ammo", s.ammo and (arrows and L("Arrows") or L("Shot")) or L("Ranged ammo"),
+        L("Count usable ammo in all bags against the capacity of your quiver or pouch."), true)
+    local loose = add("Supplies", "loose", L("Use a fixed ammo target"), L("Set a fixed target instead of using quiver or pouch capacity."), false, 200)
+    local wrong = add("Supplies", "wrongAmmo", L("Wrong ammo type in bags"),
+        L("Flag arrows carried with a gun or shot carried with a bow or crossbow, even if the refill check is off."), true)
+    wrong.search = L("Arrows").." "..L("Shot")
+    local loading = next(s.pending) ~= nil
+    if s.ammo and not loading then
+        if loose.on or s.slots > 0 then ammo.vendorItems = {arrows and 2512 or 2516} end
+        if loose.on then
+            status(ammo, s.rounds >= loose.goal, s.rounds .. " / " .. loose.goal,
+                s.rounds < loose.goal and L("Buy %d more", loose.goal-s.rounds) or nil)
+        elseif s.slots == 0 then
+            status(ammo, false, L(arrows and "No quiver" or "No ammo pouch"),
+                L(arrows and "Equip a quiver or set an ammo count" or "Equip a pouch or set an ammo count"))
+        else
+            -- Show stacks for shopping, but count every usable round, wherever carried.
+            local full = s.ammoStack > 0 and math.floor(s.rounds / s.ammoStack) or 0
+            status(ammo, full >= s.slots, L("%d / %d full", math.min(full, s.slots), s.slots),
+                L(arrows and "Fill the quiver" or "Fill the ammo pouch"))
+        end
+    end
+    local water
+    if s.class ~= "ROGUE" and s.class ~= "WARRIOR" then
+        water = add("Supplies", "water", L("Drinking water"),
+            L("%s or equivalent, including conjured water. No under-level drinks.", P.itemName(s.water)), true, 5)
+        water.vendorItems = {s.water}
+        count(water, s.drinks)
+        if not water.ok then water.hint = L("Get %d x %s", water.goal-s.drinks, P.itemName(s.water)) end
+    end
+
+    local capacity = add("Supplies", "foodSlots", L("Food & drink slots"),
+        L("Maximum bag slots for food and drink combined. Each stack uses one slot."), false, 4)
+    local all = add("Supplies","allConsumables",L("Include all consumables"),
+        L("Count potions, flasks and other consumables toward the same slot limit."),false)
+    all.search = capacity.label.." "..capacity.tip.." "..L("Consumable slots")
+    capacity.search = all.search.." "..all.label.." "..all.tip
+    if all.on then
+        capacity.label, capacity.tip = L("Consumable slots"), all.tip
+    end
+    local used, mergeable = s.supplySlots or 0, s.mergeableSlots or 0
+    capacity.ceiling = true
+    local excess = used-capacity.goal
+    local hint
+    if excess > 0 then
+        hint = mergeable > 0 and L("Merge stacks: save %d",mergeable) or L("Slots over limit: %d",excess)
+    end
+    if used > 0 then
+        local stacks = {}
+        for _,v in pairs(s.items) do
+            if v.supplySlots then stacks[#stacks+1] = v.supplySlots.."× "..v.name end
+        end
+        capacity.tip = capacity.tip.."\n"..listItems(stacks)
+    end
+    status(capacity,excess <= 0,used.." / "..capacity.goal,hint)
+
+    P.supplies(s, item, group, packed, db.enabled)
+    local camp = add("Camp","camping",L("Camping"),L("Basic Campfire"),false,2)
+    local missing, needs = {}, {}
+    local function component(id, goal)
+        local key = "p"..id
+        if packed[id] and db.enabled[key] ~= false then
+            goal = db.targets[key] or 1
+            if id == 4470 then camp.targetKey, camp.goal = key, goal end
+        end
+        if camp.on then keep[id], bundled[key] = true, true end
+        local name = P.itemName(id)
+        local n = s.items[id] and s.items[id].count or 0
+        camp.tip = camp.tip.."\n"..name.."   "..n.." / "..goal
+        needs[#needs+1] = goal.."× "..name
+        if n < goal then camp.vendorItems = camp.vendorItems or {id} end
+        if n < goal then missing[#missing+1] = (goal-n).."× "..name end
+    end
+    component(4470,camp.goal)
+    component(4471,1)
+    camp.detail = table.concat(needs," · ")
+    camp.targetLabel = P.itemName(4470)
+    camp.search = "camping campfire simple wood flint and tinder 4470 4471"
+    status(camp,#missing == 0,L(#missing == 0 and "Packed" or "Missing"),table.concat(missing," · "))
+    for _, id in ipairs(db.pack) do
+        item("Pack", id, 1, L("Personal item #%d. Counts bags only.", id))
+    end
+    if s.class == "HUNTER" and s.level >= 10 then
+        local food = add("Supplies", "food", L("Pet food"),
+            s.diet and L("Active pet diet: %s", s.diet) or L("Call your pet to check its diet"), true, 2)
+        if not s.diet then
+            status(food, false, L("Call pet"), L("Call your pet to check its diet"))
+        else
+            food.vendorHint = L("Check the pet diet, then look for a matching food vendor.")
+            local n, candidates = 0, {}
+            for id, v in pairs(s.items) do
+                if v.edible then
+                    n = n + v.count
+                    if v.reagent and not keep[id] then candidates[#candidates+1] = id end
+                end
+            end
+            -- Prefer ordinary food. Keep only as many edible materials as needed.
+            table.sort(candidates)
+            local spare = math.max(0, n - food.goal)
+            for _, id in ipairs(candidates) do
+                local total = s.items[id].count
+                if food.on and total > spare then keep[id] = total - spare end
+                spare = math.max(0, spare - total)
+            end
+            count(food, n)
+            if not food.ok then food.hint = L("Get %d more: %s", food.goal-n, s.diet) end
+        end
+    end
+    local materials, trash, leftovers, wrongCount = {}, {}, {}, 0
+    local gearNames = {}
+    for id, v in pairs(s.items) do
+        if v.wrongAmmo and v.count > 0 then
+            wrongCount = wrongCount + v.count
+            leftovers[#leftovers+1] = v.count.."x "..v.name
+        end
+        if keep[id] ~= true and not (v.ammo and ammo.on) and not (v.water and water and water.on) then
+            if disenchant and v.disenchant and not keep[id] then
+                for name,count in pairs(v.disenchant) do
+                    gearNames[#gearNames+1] = count.."x "..name
+                end
+            end
+            local n = v.count - (keep[id] or 0)
+            local dest = v.junk and trash or (v.reagent and materials)
+            if dest and n > 0 then
+                -- Respect reserves in bag order, exactly as the click will.
+                -- A partial surplus still warrants a manual banking reminder.
+                local allowed = n
+                if v.eligibleStacks then
+                    allowed = 0
+                    for _,size in ipairs(v.eligibleStacks) do
+                        if allowed+size <= n then allowed = allowed+size end
+                    end
+                end
+                if v.junk then n = allowed end
+                if n > 0 then dest[#dest+1] = n .. "x " .. v.name end
+                if allowed > 0 and not loading then
+                    local row = v.junk and junk or bank
+                    row.townItems = row.townItems or {}
+                    row.townItems[id] = allowed
+                    if v.junk and v.price then
+                        row.saleTotal = (row.saleTotal or 0) + allowed * v.price
+                    end
+                end
+            end
+        end
+    end
+    local function town(row, values)
+        local n = #values
+        local description = L("Types: %d", n)
+        status(row, n == 0, n == 0 and L("Clear") or description)
+        if n > 0 then
+            row.tip = listItems(values)
+            row.hint = values[1] .. (n > 1 and ("  + " .. (n-1)) or "")
+        end
+        if row.townItems then
+            local items = {}
+            for id,count in pairs(row.townItems) do
+                items[#items+1] = count.."x "..s.items[id].name
+            end
+            table.sort(items)
+            row.actionItems = table.concat(items,"\n")
+        end
+    end
+    town(bank, materials)
+    town(junk, trash)
+    if disenchant and (#gearNames>0 or not loading) then
+        town(disenchant,gearNames)
+        if #gearNames>0 then disenchant.tip = table.concat(gearNames,"\n") end
+    end
+
+    if s.ammo and (wrongCount > 0 or not loading) then
+        if wrongCount > 0 then
+            wrong.tip = wrong.tip.."\n\n"..listItems(leftovers)
+        end
+        status(wrong, wrongCount == 0, wrongCount == 0 and L("Clear") or tostring(wrongCount),
+            L(arrows and "Shot with a bow or crossbow" or "Arrows with a gun"))
+    end
+    if loading then
+        todo[#todo+1] = {label=L("Checking inventory"), value=L("Loading"), tip=L("Waiting for item data.")}
+    end
+    local visible = {}
+    for _, row in ipairs(todo) do visible[#visible+1] = row end
+    for _, row in ipairs(ready) do visible[#visible+1] = row end
+    return {visible, checks, custom, missing=#todo, total=#todo+#ready, loading=loading}
+end
+
+-- Only Settings nests by profession. Keep one checklist entry per need,
+-- and stable skill IDs for saved fold states even when the language changes.
+local professionNames = {
+    [164]="Blacksmithing", [165]="Leatherworking", [171]="Alchemy",
+    [182]="Herbalism",
+    [186]="Mining", [197]="Tailoring", [202]="Engineering", [333]="Enchanting",
+    [393]="Skinning", [129]="First Aid", [185]="Cooking", [356]="Fishing",
+}
+
+function P.sections(list, settings, missingOnly)
+    local groups, index = {}, {}
+    local function get(container, key)
+        if not index[key] then
+            local group = {key=key, name=professionNames[key] or key, rows={}}
+            index[key] = group
+            container[#container+1] = group
+        end
+        return index[key]
+    end
+    local function add(group, row)
+        group.rows[#group.rows+1] = row
+    end
+    for _,row in ipairs(list) do
+        if not missingOnly or not row.ok then
+            if settings and row.profession then
+                local parent = get(groups, "Tradeskill")
+                parent.children = parent.children or {}
+                add(parent, row)
+                add(get(parent.children, row.profession), row)
+                if row.also then add(get(parent.children, row.also), row) end
+            else
+                add(get(groups, row.section or "Inventory"), row)
+            end
+        end
+    end
+    if index.Tradeskill then
+        table.sort(index.Tradeskill.children, function(a,b) return P.L(a.name) < P.L(b.name) end)
+    end
+    return groups
+end

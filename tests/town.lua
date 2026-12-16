@@ -1,0 +1,166 @@
+-- No live inventory calls. Exercise the real scanner, protections and slot dispatch.
+local P={}
+SwicUI={scalePercent=function() return 75 end}
+for _,file in ipairs({"Language","Supplies","Inventory","Checklist","Town"}) do
+    assert(loadfile("Preflight/"..file..".lua"))("Preflight",P)
+end
+local bags, db, calls, merchant, bank, tab, combat, targeting, cursor, repairing
+local lockedBank, denied, excluded, pending, afterUse, hunter
+Enum={BagIndex={ReagentBag=5},BankType={Character=0,Account=1},
+    PlayerInteractionType={Merchant=5},BagSlotFlags={ExcludeJunkSell=6}}
+function UnitClass() return "",hunter and "HUNTER" or "MAGE" end
+function UnitLevel() return 20 end
+function GetProfessions() end
+function GetInventoryItemID() end
+function InCombatLockdown() return combat end
+function SpellIsTargeting() return targeting end
+function GetCursorInfo() return cursor end
+function InRepairMode() return repairing end
+function HasPetUI() return true,true end
+function UnitExists() return true end
+C_PetInfo={GetPetFoodTypes=function() return {"Meat"} end,CanPetEatItem=function(id) return id==723 end}
+C_PaperDollInfo={GetInventorySlotInfo=function() return 18 end}
+C_PlayerInteractionManager={IsInteractingWithNpcOfType=function(kind)
+    assert(kind==Enum.PlayerInteractionType.Merchant)
+    return merchant
+end}
+MerchantFrame={IsShown=function() return merchant end,selectedTab=1}
+BankFrame={IsShown=function() return bank end,GetActiveBankType=function() return tab end}
+ItemLocation={CreateFromBagAndSlot=function(_,bag,slot) return {bag=bag,slot=slot} end}
+C_Bank={
+    CanUseBank=function(kind) assert(kind==0); return bank and not lockedBank end,
+    IsItemAllowedInBankType=function(kind,location)
+        assert(kind==0 and location.bag and location.slot)
+        return not denied
+    end,
+}
+C_Item={GetItemInfo=function(id)
+    if id==pending then return end
+    local quality=id<100 and 0 or 1
+    return "Item "..id,"link",quality,1,1,"","",20,"",1,id==9 and 0 or id==1 and 17 or 1,7,0,1,1,nil,id>=200
+end}
+C_Container={
+    GetContainerNumSlots=function(b) assert(b<=5);return bags[b] and #bags[b] or 0 end,
+    GetContainerNumFreeSlots=function() return 0,0 end,
+    ContainerIDToInventoryID=function(b) return b+19 end,
+    GetContainerItemInfo=function(b,s) return bags[b][s] end,
+    GetContainerItemQuestInfo=function(b,s) return {isQuestItem=bags[b][s].quest} end,
+    GetBackpackSellJunkDisabled=function() return excluded==0 end,
+    GetBagSlotFlag=function(b,flag) assert(flag==6); return excluded==b end,
+    UseContainerItem=function(b,s,unit,kind,reagent)
+        assert(not unit and not reagent)
+        local id=bags[b][s].itemID
+        assert((merchant and not kind and id<100) or (bank and kind==0 and id>=200))
+        calls[#calls+1]={id=id,count=bags[b][s].stackCount}
+        if afterUse then afterUse() end
+    end,
+}
+local function stack(id,n)
+    return {itemID=id,stackCount=n or 1,quality=id<100 and 0 or 1,isLocked=false,hasNoValue=false}
+end
+local function rows()
+    local result={}
+    for _,r in ipairs(P.checklist(P.scan(),db)[2]) do result[r.key]=r end
+    return result.junk,result.bank
+end
+local function reset()
+    db=P.defaults({pack={3,201}})
+    calls, bags = {}, {[0]={stack(1),stack(2),stack(3),stack(9),stack(100),stack(200),stack(201),stack(17056)},
+        [1]={stack(4)}, [5]={stack(202)}, [6]={stack(5),stack(203)}}
+    P.merchantOpen,P.bankOpen,merchant,bank,tab=false,false,false,false,0
+    combat,targeting,cursor,repairing,lockedBank,denied,excluded,pending,afterUse,hunter=nil,nil,nil,nil,nil,nil,nil,nil,nil,nil
+end
+reset()
+local junk,stash=rows()
+assert(junk.saleTotal==19 and junk.actionItems=="1x Item 1\n1x Item 2\n1x Item 4")
+assert(not P.townAction(junk,db) and not P.runTownAction(stash,db))
+P.merchantOpen=true
+assert(not P.runTownAction(junk,db),"stale event without live merchant")
+merchant=true
+assert(P.townAction(junk,db)=="Sell junk" and not P.townAction(stash,db))
+assert(not P.runTownAction(stash,db) and not P.runTownAction({key="repair",on=true},db))
+combat=true; assert(not P.runTownAction(junk,db)); combat=nil
+cursor="item"; assert(not P.runTownAction(junk,db)); cursor=nil
+targeting=true; assert(not P.runTownAction(junk,db)); targeting=nil
+repairing=true; assert(not P.runTownAction(junk,db)); repairing=nil
+MerchantFrame.selectedTab=2; assert(not P.runTownAction(junk,db),"buyback"); MerchantFrame.selectedTab=1
+db.enabled.junk=false; assert(not P.runTownAction(junk,db)); db.enabled.junk=true
+pending=1; assert(not P.runTownAction(junk,db)); pending=nil
+assert(#calls==0)
+assert(P.runTownAction(junk,db) and #calls==3,"only untracked, sellable poor items")
+calls={}
+bags[0][1].quest=true
+bags[0][2].isLocked=true
+excluded=1
+assert(not P.runTownAction(junk,db))
+assert(rows().ok and not rows().saleTotal,"do not quote locked, quest or excluded junk")
+bags[0][1].quest=nil
+bags[0][1].hasNoValue=true
+bags[0][2].isLocked=false
+bags[0][2].quality=1
+assert(not P.runTownAction(junk,db),"never sell a non-poor or valueless slot")
+bags[0][1]=stack(7); bags[0][2]=stack(2,2)
+assert(not P.runTownAction(junk,db),"new items and larger stacks require a fresh view")
+excluded=0; bags[1][1].isLocked=true
+assert(not P.runTownAction(rows(),db) and #calls==0)
+reset()
+merchant,P.merchantOpen=true,true
+bags={[0]={stack(1,7),stack(1),stack(1),stack(1),stack(1),stack(1),stack(1,3)},[1]={stack(1,9)}}
+bags[0][2].hasNoValue=true; bags[0][3].hasLoot=true; bags[0][4].quest=true
+bags[0][5].isLocked=true; bags[0][6].quality=1
+excluded=1
+junk=rows()
+assert(junk.saleTotal==170 and junk.actionItems=="10x Item 1" and junk.townItems[1]==10)
+assert(P.runTownAction(junk,db) and #calls==2 and calls[1].count+calls[2].count==10)
+bags={[0]={}}
+for id=10,21 do bags[0][#bags[0]+1]=stack(id) end
+junk=rows()
+assert(junk.saleTotal==12 and junk.tip:find("+2",1,true) and junk.actionItems:find("1x Item 21",1,true))
+reset()
+merchant,P.merchantOpen=true,true
+junk=rows()
+afterUse=function() merchant=false end
+assert(P.runTownAction(junk,db) and #calls==1,"stop as soon as interaction ends")
+reset()
+merchant,P.merchantOpen=true,true
+junk=rows()
+afterUse=function()
+    bags[0][2]=stack(201)
+    bags[1][1].isLocked=true
+end
+assert(P.runTownAction(junk,db) and #calls==1,"recheck both the slot ID and its lock just before use")
+local use=C_Container.UseContainerItem
+local attempted=0
+C_Container.UseContainerItem=function() attempted=attempted+1; error("not available") end
+bags[1][1].isLocked=false
+assert(not P.runTownAction(junk,db) and attempted==1,"stop on an API error, never retry automatically")
+C_Container.UseContainerItem=use
+reset()
+bank,P.bankOpen=true,true
+junk,stash=rows()
+assert(stash.actionItems=="1x Item 200\n1x Item 202")
+assert(P.townAction(stash,db)=="Stash reagents" and not P.townAction(junk,db))
+tab=1; assert(not P.runTownAction(stash,db),"never use account bank"); tab=0
+lockedBank=true; assert(not P.runTownAction(stash,db)); lockedBank=nil
+denied=true; assert(not P.runTownAction(stash,db)); denied=nil
+bank=false; assert(not P.runTownAction(stash,db),"stale bank event"); bank=true
+assert(P.runTownAction(stash,db) and #calls==2,"skip class supplies, personal items and bank contents")
+bags={[0]={stack(1205)}}
+junk,stash=rows()
+assert(stash.ok and not P.runTownAction(stash,db),"active drinking water beats reagent classification")
+db.enabled.water=false
+junk,stash=rows()
+assert(P.runTownAction(stash,db) and calls[3].id==1205)
+reset()
+bank,P.bankOpen,hunter=true,true,true
+bags={[0]={stack(723,3)}}
+junk,stash=rows()
+assert(not stash.ok and not P.runTownAction(stash,db),"do not split a reserved pet-food stack")
+assert(not stash.actionItems and not P.townAction(stash,db))
+bags[0]={stack(723,2),stack(723)}
+junk,stash=rows()
+assert(stash.actionItems=="1x Item 723")
+assert(P.runTownAction(stash,db) and #calls==1 and calls[1].count==1,"deposit only the spare stack")
+db.pack={723}
+assert(not P.runTownAction(stash,db),"newly protected items win over a stale action")
+print("PASS: explicit merchant and character-bank actions, reserved items and stale interactions")

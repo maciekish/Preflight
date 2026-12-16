@@ -1,0 +1,272 @@
+local _, P = ...
+local L = P.L
+
+local function pet()
+    local _, hunterPet = HasPetUI()
+    if hunterPet and UnitExists("pet") then
+        return table.concat(C_PetInfo.GetPetFoodTypes() or {}, ", ")
+    end
+end
+
+-- Forever can return the expansion-specific skill line instead of its parent.
+local parentSkill = {
+    [2937]=171, [2938]=164, [2939]=185, [2940]=333, [2941]=202, [2942]=129,
+    [2943]=356, [2944]=182, [2945]=165, [2946]=186, [2947]=393, [2948]=197,
+}
+local poleRank = {[6365]=10,[6367]=100,[19022]=100,[19970]=300,[285094]=50}
+
+local function professions()
+    local result = {}
+    -- The first profession slot can be empty, even with Fishing learned.
+    for _, index in pairs({GetProfessions()}) do
+        local _, _, rank, _, _, _, id = GetProfessionInfo(index)
+        if id then
+            local info = C_TradeSkillUI.GetProfessionInfoBySkillLineID(id)
+            if info and info.skillLevel and info.skillLevel > 0 then rank = info.skillLevel end
+            if rank and rank > 0 then result[parentSkill[id] or id] = rank end
+        end
+    end
+    return result
+end
+
+local function projectile(id)
+    if not id then return end
+    local _, _, _, _, _, class, sub = C_Item.GetItemInfoInstant(id)
+    if class ~= 2 then return end
+    if sub == 2 or sub == 18 then return 2 end -- bow / crossbow
+    if sub == 3 then return 3 end              -- gun
+end
+
+local function equipped(s)
+    for slot=1,18 do
+        local id = GetInventoryItemID("player", slot)
+        if id then
+            s.worn[id] = true
+            local _, _, _, _, _, class, sub = C_Item.GetItemInfoInstant(id)
+            if class == 2 and sub == 20 then s.poles[#s.poles+1] = id end
+            local now, max = GetInventoryItemDurability(slot)
+            if now and max and max > 0 then
+                s.condition = math.min(s.condition, math.floor(100 * now / max))
+            end
+        end
+    end
+    local slot = C_PaperDollInfo.GetInventorySlotInfo("RangedSlot")
+    s.ammo = projectile(slot and GetInventoryItemID("player", slot))
+end
+
+-- Forever 1.60.1 places these ready-to-eat meals and drinks in Other
+-- or Miscellaneous instead of Consumable / Food & Drink (0 / 5).
+local otherMeals = {
+    [5845]=true, [6458]=true, [11950]=true, [13813]=true, [17405]=true,
+    [19318]=true, [19997]=true, [20388]=true, [20389]=true, [20390]=true,
+    [21241]=true, [23161]=true, [23175]=true, [23176]=true, [206177]=true,
+    [232436]=true, [232438]=true, [238637]=true, [238639]=true, [240945]=true,
+    [251917]=true, [275893]=true,
+}
+
+local function readItem(s, id, allConsumables)
+    local name, _, quality, _, required, _, _, stack, equip, _, price, class, sub, _, _, _, reagent =
+        C_Item.GetItemInfo(id)
+    if not name then
+        s.pending[id] = true
+        return
+    end
+    local usable = required <= s.level
+    local item = {
+        name=name, count=0, stack=stack, reagent=reagent,
+        junk=quality == 0 and price > 0, price=price,
+        gear=s.disenchant and quality >= 2 and quality <= 4 and (class == 2 or class == 4)
+            and stack == 1 and equip ~= "" and equip ~= "INVTYPE_BODY" and equip ~= "INVTYPE_TABARD",
+        ammo=usable and class == 6 and sub == s.ammo,
+        -- Type and level are separate: a high-level arrow is still an arrow.
+        wrongAmmo=s.ammo and class == 6 and (sub == 2 or sub == 3) and sub ~= s.ammo,
+        water=usable and (P.drinkTier(id, class) or 0) >= s.tier,
+        supplySlots=((allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))) and 0 or nil,
+        edible=s.diet and quality > 0 and class ~= 12 and C_PetInfo.CanPetEatItem(id),
+    }
+    if class == 2 and sub == 20 and usable and not s.worn[id] and (s.skills[356] or 0) >= (poleRank[id] or 1) then
+        s.poles[#s.poles+1] = id
+    end
+    s.items[id] = item
+    return item
+end
+
+local function questItem(bag,slot)
+    local quest = C_Container.GetContainerItemQuestInfo(bag,slot)
+    return not quest or quest.isQuestItem or quest.questID or quest.isActive
+end
+
+-- The preview and last-moment click validation use the same physical slot rules.
+function P.townSlotAllowed(bag,slot,info,sell)
+    if info.isLocked or info.hasLoot or questItem(bag,slot) then return false end
+    if sell then
+        if info.quality ~= 0 or info.hasNoValue then return false end
+        if bag == 0 then return not C_Container.GetBackpackSellJunkDisabled() end
+        return not C_Container.GetBagSlotFlag(bag,Enum.BagSlotFlags.ExcludeJunkSell)
+    end
+    local location = ItemLocation:CreateFromBagAndSlot(bag,slot)
+    return C_Bank.IsItemAllowedInBankType(Enum.BankType.Character,location)
+end
+
+-- Compare the client's own localized tooltip text, not the addon's language.
+-- German, for example, uses numbered placeholders (%1$s and %2$d).
+local skillPattern = (ITEM_DISENCHANT_MIN_SKILL or ""):gsub("%%[12]%$","%%")
+    :gsub("([%(%)%.%+%-%*%?%[%]%^%$])","%%%1"):gsub("%%s",".-"):gsub("%%d","(%%d+)")
+skillPattern = "^"..skillPattern.."$"
+local function disenchantable(bag,slot,info,rank)
+    if not info.isBound or info.isLocked or info.hasLoot or questItem(bag,slot)
+        or C_Item.IsCosmeticItem(info.itemID)
+        or C_Item.CanBeRefunded(ItemLocation:CreateFromBagAndSlot(bag,slot)) then return false end
+    local tip = C_TooltipInfo.GetBagItem(bag,slot)
+    local bound,allowed = false,false
+    for _,line in ipairs(tip and tip.lines or {}) do
+        local text = line.leftText
+        if (not issecretvalue or not issecretvalue(text)) and type(text) == "string" then
+            if text == ITEM_DISENCHANT_NOT_DISENCHANTABLE then return false end
+            if text == ITEM_SOULBOUND then bound = true end
+            if text == ITEM_DISENCHANT_ANY_SKILL then allowed = true end
+            local required = tonumber(text:match(skillPattern))
+            if required then
+                if required > rank then return false end
+                allowed = true
+            end
+        end
+    end
+    return bound and allowed
+end
+
+local function savedGear()
+    local saved = {}
+    if C_EquipmentSet and C_EquipmentSet.CanUseEquipmentSets and C_EquipmentSet.CanUseEquipmentSets() then
+        for _,set in ipairs(C_EquipmentSet.GetEquipmentSetIDs()) do
+            for _,id in pairs(C_EquipmentSet.GetItemIDs(set) or {}) do saved[id] = true end
+        end
+    end
+    return saved
+end
+
+local function countSupplySlot(s, item, info)
+    item.supplySlots = item.supplySlots + 1
+    s.supplySlots = s.supplySlots + 1
+    local cap, n = item.stack, info.stackCount
+    if info.isLocked or cap <= 1 or n <= 0 or n >= cap then return end
+    -- One stack's worth of unused capacity frees one slot. Never mix
+    -- different items or bound and unbound copies of the same item.
+    local key = info.isBound and "boundRoom" or "room"
+    local room = (item[key] or 0) + cap - n
+    if room >= cap then
+        s.mergeableSlots = s.mergeableSlots + 1
+        room = room - cap
+    end
+    item[key] = room
+end
+
+local function ammoBag(bag, family)
+    if family == 1 then return 2 end
+    if family == 2 then return 3 end
+    if bag == 0 then return end
+    local slot = C_Container.ContainerIDToInventoryID(bag)
+    local id = slot and GetInventoryItemID("player", slot)
+    if not id then return end
+    local _, _, _, _, _, class, sub = C_Item.GetItemInfoInstant(id)
+    if class == 11 then return sub end
+end
+
+function P.scan(allConsumables, townSlots)
+    local _, class = UnitClass("player")
+    local s = {
+        class=class, level=math.max(1, UnitLevel("player")), skills=professions(),
+        condition=100, free=0, drinks=0, rounds=0, ammoStack=0, slots=0,
+        supplySlots=0, mergeableSlots=0,
+        items={}, worn={}, pending={}, poles={},
+    }
+    if class == "HUNTER" then s.diet = pet() end
+    s.tier, s.water = P.waterTarget(s.level)
+    equipped(s)
+    s.disenchant = not townSlots and s.skills[333] and C_SpellBook.IsSpellKnown(13262)
+    local saved = s.disenchant and savedGear()
+
+    -- Stop before bank tab 1, even while the bank is open. The ammo slot
+    -- mirrors carried stacks and must never be counted a second time.
+    for bag=0,Enum.BagIndex.ReagentBag do
+        local slots = C_Container.GetContainerNumSlots(bag)
+        if slots > 0 then
+            local free, family = C_Container.GetContainerNumFreeSlots(bag)
+            local kind = ammoBag(bag, family)
+            local matches = kind and kind == s.ammo
+            if matches then s.slots = s.slots + slots end
+            if not kind and (family or 0) == 0 and bag ~= Enum.BagIndex.ReagentBag then
+                s.free = s.free + free
+            end
+            for slot=1,slots do
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                if info then
+                    local id, n = info.itemID, info.stackCount
+                    local item = s.items[id] or readItem(s, id, allConsumables)
+                    if item then
+                        item.count = item.count + n
+                        -- Binding, bonuses and refund eligibility belong to the
+                        -- physical instance. Never infer them from another copy.
+                        if item.gear and not saved[id] and disenchantable(bag,slot,info,s.skills[333]) then
+                            local name = info.itemName or item.name
+                            item.disenchant = item.disenchant or {}
+                            item.disenchant[name] = (item.disenchant[name] or 0)+1
+                        end
+                        if item.junk or (item.reagent and P.bankOpen) then
+                            if C_Container.GetContainerItemQuestInfo then
+                                item.eligibleStacks = item.eligibleStacks or {}
+                                if P.townSlotAllowed(bag,slot,info,item.junk) then
+                                    item.eligibleStacks[#item.eligibleStacks+1] = n
+                                    if townSlots then
+                                        townSlots[#townSlots+1] = {bag=bag,slot=slot,id=id,count=n}
+                                    end
+                                end
+                            elseif info.hasNoValue then
+                                item.junk = false
+                            end
+                        end
+                        if item.supplySlots then countSupplySlot(s, item, info) end
+                        if item.water then s.drinks = s.drinks + n end
+                        if item.ammo then
+                            s.rounds = s.rounds + n
+                            -- Keep capacity independent of bag order, including mixed grades.
+                            s.ammoStack = math.max(s.ammoStack, item.stack)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return s
+end
+
+P.loadingNames = {}
+function P.itemName(id)
+    local name = C_Item.GetItemInfo(id)
+    if not name then P.loadingNames[id] = true end
+    return name or L("Item #%d", id)
+end
+
+function P.parse(text, amount)
+    local raw = text:match("^%s*(.-)%s*$")
+    local prefix, rest = raw:match("^(%d+)%s*[xX]%s*(.+)$")
+    raw = rest or raw
+    local id = tonumber(raw:match("|Hitem:(%d+)") or raw:match("^item:(%d+)")
+        or raw:match("^%d+$") or raw:match("/item=(%d+)"))
+    if not id then
+        local name = raw:match("^%[(.-)%]$") or raw
+        if name:lower() == "reagent bot" then
+            id = 279950
+        elseif name ~= "" and not name:find("|", 1, true) then
+            id = C_Item.GetItemInfoInstant(name)
+        end
+    end
+    if not id or id < 1 or id > 2147483647 or not C_Item.DoesItemExistByID(id) then
+        return nil, L("Use a valid item link, item ID or cached name.")
+    end
+    local n = tonumber(prefix or amount)
+    if not n or n < 1 or n > 99999 or n ~= math.floor(n) then
+        return nil, L("Enter a quantity from 1 to 99999.")
+    end
+    return id, n
+end

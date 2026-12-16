@@ -69,5 +69,5 @@ jobs:
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Preflight ${GITHUB_REF_NAME#v}" --notes-file notes.md "${flags[@]}" \
+            --title "Preflight - Always ready ${GITHUB_REF_NAME#v}" --notes-file notes.md "${flags[@]}" \
             "Preflight-${GITHUB_REF_NAME#v}-forever.zip" release.json

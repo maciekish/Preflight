@@ -68,10 +68,15 @@ function GetProfessionInfo(id) return "",nil,300,nil,nil,nil,id end
 
 -- Load the shipping TOCs in dependency order, including the real event handler.
 local dependencies={}
+local title, saved
 for line in io.lines("Preflight/Preflight.toc") do
+    title = line:match("^##%s*Title:%s*(.*)") or title
+    saved = line:match("^##%s*SavedVariablesPerCharacter:%s*(.*)") or saved
     local required=line:match("^##%s*Dependencies:%s*(.*)") or ""
     for name in required:gmatch("[^,%s]+") do dependencies[name]=true end
 end
+eq(title,"Preflight - Always ready","WoW AddOns display title")
+eq(saved,"PreflightDB","keep existing character settings")
 eq(dependencies.SwicUI,true,"WoW must load SwicUI before Preflight")
 local events,registered={},{}
 function events:SetScript(kind,fn) eq(kind,"OnEvent"); self.dispatch=fn end
@@ -79,6 +84,7 @@ function events:RegisterEvent(name) registered[name]=true end
 function CreateFrame() return events end
 SlashCmdList={}
 local P=wow.loadAddon("Preflight","Preflight")
+eq(SLASH_PREFLIGHT1,"/preflight","keep the short command")
 
 local client = "enUS"
 function GetLocale() return client end

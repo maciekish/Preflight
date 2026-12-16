@@ -1,8 +1,8 @@
 ## Interface: 16001
-## Title: Preflight
+## Title: Preflight - Always ready
 ## Notes: A departure checklist for your bags, gear and supplies. Type /preflight.
 ## Author: maciekish
-## Version: 0.9.0-beta.1
+## Version: 0.9.0-beta.2
 ## Dependencies: SwicUI
 ## OptionalDeps: QuestieDB, TomTom
 ## SavedVariablesPerCharacter: PreflightDB

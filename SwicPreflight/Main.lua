@@ -4,6 +4,10 @@ local events = CreateFrame("Frame")
 local panel, db, resting, pending, scheduled, waiting
 local lastWarning, warnedAt
 local inWorld = false
+local talentEvents = {
+    PLAYER_TALENT_UPDATE=true, ACTIVE_TALENT_GROUP_CHANGED=true, ACTIVE_COMBAT_CONFIG_CHANGED=true,
+    TRAIT_CONFIG_UPDATED=true, TRAIT_CONFIG_LIST_UPDATED=true,
+}
 
 local function read()
     local state = P.scan(db.enabled.allConsumables)
@@ -19,10 +23,11 @@ local function shouldRemind(model)
     if model.missing == 0 then lastWarning = nil; return false end
     local issues = {direction}
     for _, row in ipairs(model[1]) do
-        if not row.ok then
+        if not row.ok and not row.unverified then
             issues[#issues+1] = row.key .. ":" .. row.value .. ":" .. row.tip
         end
     end
+    if #issues == 1 then return false end
     table.sort(issues)
     local signature = table.concat(issues, ";")
     if signature == lastWarning and GetTime()-warnedAt < 60 then return false end
@@ -37,7 +42,7 @@ end
 local function refresh()
     if not inWorld or not panel or InCombatLockdown() then return end
     if pending and (panel:IsShown() or pending ~= (IsResting() and "enter" or "exit")
-        or db.enabled[pending] == false or UnitIsDeadOrGhost("player")) then
+        or db.enabled[pending] == false or UnitIsDeadOrGhost("player") or UnitOnTaxi("player")) then
         pending = nil
     end
     local visible = tracking()
@@ -120,11 +125,15 @@ events:SetScript("OnEvent", function(_, event, arg)
         P.merchantOpen, P.bankOpen, P.interaction = false, false, nil
     elseif event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
+        P.resetTalents()
         -- Establish a baseline at login; never infer an exit from a reload.
         if resting == nil then resting = false end
         restChanged()
     elseif not inWorld then
         return
+    elseif talentEvents[event] then
+        P.resetTalents()
+        schedule()
     elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" or
         event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" then
         P.interaction = {}
@@ -146,6 +155,7 @@ events:SetScript("OnEvent", function(_, event, arg)
         schedule()
     end
 end)
+for event in pairs(talentEvents) do events:RegisterEvent(event) end
 for _, event in ipairs({
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "PLAYER_MONEY",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED",

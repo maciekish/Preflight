@@ -4,7 +4,7 @@
 ## Author: maciekish
 ## X-Curse-Project-ID: 1880597
 ## X-Website: https://github.com/maciekish/Preflight
-## Version: 0.9.0-beta.2
+## Version: 0.9.0-beta.3
 ## Dependencies: SwicUI
 ## OptionalDeps: QuestieDB, TomTom
 ## SavedVariablesPerCharacter: SwicPreflightDB
@@ -19,6 +19,7 @@ Locales\plPL.lua
 Locales\ptBR.lua
 Locales\ruRU.lua
 Supplies.lua
+Talents.lua
 Inventory.lua
 Vendors.lua
 Shopping.lua

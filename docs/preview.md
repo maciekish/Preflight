@@ -1,0 +1,51 @@
+# Previewing Preflight
+
+These are offline simulations, not in-game captures. The renderer loads both
+addons in TOC order under Lua 5.1, using SwicUI's test frames. It runs the
+real checklist and panel code with synthetic bags and character data. No WoW
+account, SavedVariables, game files, desktop session or system fonts are used.
+
+## Rebuild the gallery
+
+For a ready-made set, open the [Test and release workflow](https://github.com/maciekish/Preflight/actions/workflows/release.yml),
+select a successful run and download **theme-previews** under Artifacts (kept for 30 days).
+For CurseForge, use the numbered `*-drawer.png` files in order. Feature
+`01-default-drawer.png` first and label each caption as a simulated preview.
+Keep the original game capture under docs/listing as the content reference.
+The README's simulated preview comes from the same first PNG.
+
+Use Python 3.12 and the matching SwicUI checkout beside Preflight. If they
+aren't siblings, set `SWICUI_DIR` to the SwicUI repository root (not its addon
+subfolder). From the Preflight repository:
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r tools/preview-requirements.txt
+.venv/bin/python -B tools/preview.py --output /tmp/preflight-gallery --strict
+```
+
+Each theme in SwicUI's catalog generates six PNGs: the open drawer, collapsed
+bar, window, settings, pack list and open selector. File names use the catalog
+order and theme name, for example `01-default-drawer.png`. Use a fresh output
+folder when comparing releases. Do not commit generated samples as game captures.
+
+```sh
+.venv/bin/python -B tools/preview.py --output /tmp/preflight-compact \
+    --theme Default --theme Mage --view drawer --view window --zoom 1.5 --strict
+```
+
+- Repeat `--theme` (ID or English name) or `--view` to select several.
+- `--zoom` is the physical pixel count per design unit, from 1 to 4. The
+  character's panel scale stays at 75%. The default, 2, is useful for review.
+- Use `--locale enUS` for an all-English run. By default the Paladin example
+  uses Polish and the Priest uses French. Item names come from the simulated
+  English game client, independently of the selected addon language.
+- `--strict` fails on horizontal text overflow. Inspect the samples for contrast,
+  clipping, distracting artwork and misaligned controls. Run the Lua tests
+  separately for motion, live swaps, interaction, persistence and scaling.
+
+Default reproduces the listing's five outstanding checks and 8/13 count with
+the current build's artwork and action controls. The nine class examples use
+their own levels and supplies. Like any mock, the renderer approximates client
+font hinting, alpha compositing and pixel snapping. Verify inside Forever
+before attributing a one-pixel difference to the live renderer.

@@ -6,7 +6,9 @@ Preflight gives you a chance to stock up before you leave town in World of Warcr
 
 By default, the checklist opens when you leave a resting area and only shows what still needs doing. If you’re ready, it stays closed. It waits until combat ends and won’t repeat the same reminder within a minute. Prefer to check for yourself? Turn off automatic reminders and type `/preflight` whenever you like.
 
-![Preflight in WoW Forever showing repairs, reagents and supplies still to pick up](docs/listing/preflight.jpg)
+![Default drawer preview with five remaining checks](docs/default-drawer.png)
+
+*Simulated preview. Choose from 15 looks under **Settings → Theme**, including your class, Alliance, Horde and a light parchment option. Changes appear immediately.*
 
 ## What it checks
 
@@ -24,11 +26,13 @@ Nothing is bought, sold, repaired or deposited without a click. Prefer a second 
 
 Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** beside it to mark the nearest known seller on your continent. Both addons are optional. Hover over a dim arrow to see what’s missing.
 
+With dual talents, **Settings → Talent build** follows your active build or lets you prepare for another one without switching. Class supplies, pet food and water can have different targets for each build.
+
 Click a reminder to change its setting. Use the compact drawer or a floating window, adjust the scale and hide the minimap button if you prefer.
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.2) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. SwicUI 1.3.0 or newer is required.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.3) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.4.0 or newer for themes.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

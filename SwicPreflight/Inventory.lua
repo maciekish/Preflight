@@ -4,7 +4,8 @@ local L = P.L
 local function pet()
     local _, hunterPet = HasPetUI()
     if hunterPet and UnitExists("pet") then
-        return table.concat(C_PetInfo.GetPetFoodTypes() or {}, ", ")
+        local diet = C_PetInfo.GetPetFoodTypes()
+        if diet and #diet > 0 then return table.concat(diet, ", ") end
     end
 end
 
@@ -237,6 +238,7 @@ function P.scan(allConsumables, townSlots)
             end
         end
     end
+    P.readTalents(s)
     return s
 end
 

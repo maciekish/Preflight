@@ -1,7 +1,7 @@
 -- No live inventory calls. Exercise the real scanner, protections and slot dispatch.
 local P={}
 SwicUI={scalePercent=function() return 75 end}
-for _,file in ipairs({"Language","Supplies","Inventory","Checklist","Town"}) do
+for _,file in ipairs({"Language","Supplies","Talents","Inventory","Checklist","Town"}) do
     assert(loadfile("SwicPreflight/"..file..".lua"))("SwicPreflight",P)
 end
 local bags, db, calls, merchant, bank, tab, combat, targeting, cursor, repairing

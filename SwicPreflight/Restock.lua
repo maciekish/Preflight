@@ -3,7 +3,7 @@ local session, pending = nil, {}
 local supplyClasses = {[0]=true,[5]=true,[6]=true,[7]=true,[15]=true}
 
 local function eligible(row, db)
-    return P.merchantOpen and row and row.on and db.enabled[row.key] ~= false
+    return P.merchantOpen and row and row.on and db.enabled[row.preference or row.key] ~= false
         and (row.key == "ammo" or row.key == "water"
             or (row.id and row.goal and (row.section == "Class" or row.section == "Pack")))
         and not P.bankOpen and not InCombatLockdown() and MerchantFrame and MerchantFrame:IsShown()
@@ -102,11 +102,10 @@ local function quote(row,db,s)
     -- MERCHANT_UPDATE and PLAYER_MONEY can redraw earlier than the bag update.
     -- A silent rejection permits another deliberate click after a short timeout.
     -- An exact pack entry and a group (e.g. water) may sell the same item.
-    -- Counts and goals from different rows are not comparable.
+    -- A spec switch or a target edit isn't proof that the order arrived.
     best.count = s.items[best.id] and s.items[best.id].count or 0
     local order = pending[best.id]
-    if order and (GetTime() >= order.expires or order.count ~= best.count
-        or (order.key == row.key and (order.held ~= held or order.goal ~= goal))) then
+    if order and (GetTime() >= order.expires or order.count ~= best.count) then
         pending[best.id] = nil
     end
     best.disabled = bundles == 0 or GetMoney() < best.price or pending[best.id] ~= nil
@@ -130,13 +129,13 @@ function P.buySupply(row,db,offer)
     local state = P.scan(db.enabled.allConsumables)
     local model = P.checklist(state,db)
     for _,active in ipairs(model[1]) do
-        if active.key == row.key and eligible(active,db) then
+        if active.key == row.key and active.preference == row.preference and eligible(active,db) then
             local fresh = quote(active,db,state)
             if not fresh or fresh.disabled then return false end
             for key,value in pairs(fresh) do
                 if offer[key] ~= value then return false end
             end
-            pending[fresh.id] = {key=fresh.key,count=fresh.count,held=fresh.held,goal=fresh.goal,expires=GetTime()+3}
+            pending[fresh.id] = {count=fresh.count,expires=GetTime()+3}
             local ok, result = pcall(BuyMerchantItem,fresh.index,fresh.amount)
             return ok and result ~= false
         end

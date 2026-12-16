@@ -38,8 +38,18 @@ end
 
 function P.checklist(s, db)
     local checks, custom, ready, todo, keep = {}, {}, {}, {}, {}
+    local builds = s.builds
+    local build = builds and (builds[db.talentBuild] or builds[s.activeBuild])
+    local buildID = build and #builds>1 and build.id or nil
     local function add(section, key, label, tip, on, goal)
-        local enabled = db.enabled[key]
+        -- Preserve pre-dual-spec choices as fallbacks. Scope only class
+        -- supplies, drinks and pet food, never town, profession or Pack rows.
+        local preference
+        if buildID and (section=="Class" or key=="water" or key=="food") then
+            preference = "spec:"..buildID..":"..key
+        end
+        local enabled = db.enabled[preference or key]
+        if enabled == nil then enabled = db.enabled[key] end
         if enabled == nil then
             enabled = on
             -- Tool rows only exist once eligible. Record that first unlock;
@@ -47,7 +57,7 @@ function P.checklist(s, db)
             if section == "Tools" and on then db.enabled[key] = true end
         end
         local row = {section=section, key=key, label=label, tip=tip, on=enabled,
-                     goal=goal and (db.targets[key] or goal)}
+                     preference=preference, goal=goal and (db.targets[preference or key] or db.targets[key] or goal)}
         if P.merchantOpen then row.restockState = s end
         local dest = section == "Pack" and custom or checks
         dest[#dest+1] = row
@@ -135,8 +145,12 @@ function P.checklist(s, db)
     end
     local water
     if s.class ~= "ROGUE" and s.class ~= "WARRIOR" then
-        water = add("Supplies", "water", L("Drinking water"),
-            L("%s or equivalent, including conjured water. No under-level drinks.", P.itemName(s.water)), true, 5)
+        local tip = L("%s or equivalent, including conjured water. No under-level drinks.", P.itemName(s.water))
+        local feral = s.class=="DRUID" and build and build.feral
+        if s.class=="DRUID" then
+            tip = tip.."\n"..L("Feral druids skip this by default. Your choice takes priority.")
+        end
+        water = add("Supplies", "water", L("Drinking water"), tip, not feral, 5)
         water.vendorItems = {s.water}
         count(water, s.drinks)
         if not water.ok then water.hint = L("Get %d x %s", water.goal-s.drinks, P.itemName(s.water)) end
@@ -197,6 +211,8 @@ function P.checklist(s, db)
         local food = add("Supplies", "food", L("Pet food"),
             s.diet and L("Active pet diet: %s", s.diet) or L("Call your pet to check its diet"), true, 2)
         if not s.diet then
+            -- Keep the manual check incomplete, but don't interrupt on a guess.
+            food.unverified = true
             status(food, false, L("Call pet"), L("Call your pet to check its diet"))
         else
             food.vendorHint = L("Check the pet diet, then look for a matching food vendor.")
@@ -294,7 +310,7 @@ function P.checklist(s, db)
     local visible = {}
     for _, row in ipairs(todo) do visible[#visible+1] = row end
     for _, row in ipairs(ready) do visible[#visible+1] = row end
-    return {visible, checks, custom, missing=#todo, total=#todo+#ready, loading=loading}
+    return {visible, checks, custom, builds=builds, buildID=buildID, missing=#todo, total=#todo+#ready, loading=loading}
 end
 
 -- Only Settings nests by profession. Keep one checklist entry per need,

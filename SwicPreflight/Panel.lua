@@ -1,18 +1,52 @@
 local _, P = ...
 local media = "Interface\\AddOns\\SwicPreflight\\Media\\"
 local L, UI = P.L, SwicUI
-local W = UI.width
-local c = UI.colors
-local gold,mint,amber,dim = c.gold,c.mint,c.amber,c.dim
+
+-- Names are player-entered text, not WoW markup or stable identifiers.
+local function talentOptions(builds, selected)
+    local note = L("Only affects this checklist. Your active talents stay unchanged.")
+    local auto = {talent=true, label=L("Automatic"), on=true, tip=note}
+    local options, counts = {auto}, {}
+    for i,build in ipairs(builds) do
+        local name = (build.name or ""):gsub("%c"," "):match("^%s*(.-)%s*$")
+        if name=="" then name = L("Build %d",i) end
+        counts[name] = (counts[name] or 0)+1
+        local on = build.id==selected
+        if on then auto.on = false end
+        options[i+1] = {talent=true, buildID=build.id, on=on, label=L("Talent build"),
+            setting=name:gsub("|","||"), search=name}
+    end
+    for i,build in ipairs(builds) do
+        local row = options[i+1]
+        local name = row.setting
+        if counts[row.search]>1 then
+            row.value = "#"..build.id
+            name = name.." "..row.value
+        end
+        row.tip = name.."\n"..note
+        if build.active then auto.detail, auto.tip = name, row.tip end
+    end
+    return options
+end
 
 function P.panel(db, refresh, open)
+    local colors, classTheme
+    -- Use the locale-independent class token. An older SwicUI still works
+    -- without a selector while an addon manager is updating the two addons.
+    if UI.themes and UnitClass then
+        local _, class = UnitClass("player")
+        for _,theme in ipairs(UI.themes) do
+            if theme.id == class then classTheme = theme; break end
+        end
+        if classTheme and db.classTheme then db.theme = classTheme.id end
+    end
     local tab, model, drawer = 1, nil, db.enabled.drawer ~= false
     local jump, jumpGroup, reminderFolds, armed
     local deleting, automatic, reveal, confirming
     local f, draw, selectTab, submit, clear, showMinimap, link, quantity, hint
     local function toggle(row)
         automatic = false
-        db.enabled[row.key] = not row.on
+        db.enabled[row.preference or row.key] = not row.on
         if row.key == "drawer" then
             drawer = db.enabled.drawer
             f:SetDrawer(drawer)
@@ -35,7 +69,15 @@ function P.panel(db, refresh, open)
         refresh()
     end
     local function click(row)
-        if row.language then
+        if row.talent then
+            db.talentBuild = row.buildID
+            clear()
+            refresh()
+        elseif row.theme then
+            clear()
+            db.classTheme = row.classTheme
+            f:SetTheme(row.theme.id)
+        elseif row.language then
             db.language = row.code
             P.setLanguage(db.language)
             db.collapsed.Language = true
@@ -68,7 +110,13 @@ function P.panel(db, refresh, open)
         refresh()
     end
     local function describe(row)
-        if row.language then
+        if row.talent then
+            return {icon=row.on and "C" or "", name=row.setting, detail=row.detail,
+                value=row.value or "", wide=not row.value}
+        elseif row.theme then
+            return {icon=row.on and "C" or "", value="", swatch=row.theme.colors,
+                detail=row.classTheme and L(row.theme.name), wide=true}
+        elseif row.language then
             return {icon=row.on and "C" or "0", value="", detail=row.code or P.locale,
                 muted=not row.on, wide=true}
         end
@@ -86,7 +134,7 @@ function P.panel(db, refresh, open)
             end
             return {infoTip=info, waypointTip=waypoint, waypointDisabled=disabled,
                 actionIcon=icon, actionTip=tip, actionDisabled=inactive,
-                icon=row.ok and "C" or "A", color=row.ok and mint or amber, value=row.saleTotal and row.saleTotal>0 and C_CurrencyInfo.GetCoinTextureString(row.saleTotal) or row.value,
+                icon=row.ok and "C" or "A", color=row.ok and colors.mint or colors.amber, value=row.saleTotal and row.saleTotal>0 and C_CurrencyInfo.GetCoinTextureString(row.saleTotal) or row.value,
                 detail=sub, detailWidth=row.key == "camping" and 226 or nil}
         end
         local sub = row.detail or (row.setting and row.label) or (row.id and row.tip)
@@ -112,7 +160,8 @@ function P.panel(db, refresh, open)
         invalidAmount=function(max) return L("Enter a target from 1 to %d.",max) end,
         commitAmount=function(row,n)
             deleting = nil
-            db.enabled[row.key], db.targets[row.targetKey or row.key] = true, n
+            local key = row.preference or row.key
+            db.enabled[key], db.targets[row.targetKey or key] = true, n
             refresh()
         end,
         cancel=function() clear() end,
@@ -123,6 +172,8 @@ function P.panel(db, refresh, open)
         end,
     }
     f = UI.new(opts,db)
+    colors = f.theme and f.theme.colors or UI.colors
+    local metrics = f.theme and f.theme.metrics or {width=UI.width, padding=16, footerHeight=38, formHeight=66}
     showMinimap = f.ui.minimap(db,open)
     local form = UI.editor(f,
         function() submit() end,
@@ -137,14 +188,16 @@ function P.panel(db, refresh, open)
         if drawer then return model.missing > 0 end
         return automatic or (db.hideReady and not reveal)
     end
-    local filter = button(foot,6,3,310,32,function()
+    local filter = button(foot,6,3,metrics.width-74,metrics.footerHeight-6,function()
         db.hideReady = not missingOnly()
         automatic, reveal = false, false
         f:ResetScroll()
         refresh()
     end)
-    local filterText = label(filter,10,0,300,32,12,gold)
-    local footer = label(foot,16,0,W-32,38,12,dim)
+    local inset, width = metrics.padding, metrics.width-2*metrics.padding
+    local footerSize = f.theme and "footer" or 12
+    local filterText = label(filter,inset-6,0,width-68+inset,metrics.footerHeight-6,footerSize,colors.gold)
+    local footer = label(foot,inset,0,width,metrics.footerHeight,footerSize,colors.dim)
     clear = function()
         f.inline:Cancel()
         deleting,confirming = nil,nil
@@ -152,7 +205,7 @@ function P.panel(db, refresh, open)
         link:ClearFocus()
         link:SetText("")
         quantity:SetText("1")
-        hint:SetTextColor(unpack(dim))
+        hint:SetTextColor(unpack(colors.dim))
         hint:SetText(L("Link or ID, e.g. 2x 279950   •   Enter to add"))
     end
 
@@ -174,6 +227,22 @@ function P.panel(db, refresh, open)
                 options[#options+1] = {language=true, label=lang[2], code=lang[1], on=db.language==lang[1]}
             end
             table.insert(groups,1,{key="Language", name="Language", rows=options})
+            if model.builds and #model.builds>1 then
+                table.insert(groups,2,{key="TalentBuild", name="Talent build",
+                    rows=talentOptions(model.builds,db.talentBuild)})
+            end
+            if f.SetTheme and UI.themes then
+                local themes = {}
+                if classTheme then
+                    themes[1] = {theme=classTheme, classTheme=true, label=L("Match my class"),
+                        on=db.classTheme, search=L(classTheme.name)}
+                end
+                for _,theme in ipairs(UI.themes) do
+                    themes[#themes+1] = {theme=theme, label=L(theme.name), search=theme.name,
+                        on=not (classTheme and db.classTheme) and f.theme.id==theme.id}
+                end
+                table.insert(groups,2,{key="Theme", name="Theme", rows=themes})
+            end
         end
         local n = model.missing
         local text = model.total == 0 and L("No active checks") or n == 0 and L("Cleared for departure")
@@ -184,7 +253,7 @@ function P.panel(db, refresh, open)
         form:SetShown(showForm)
         if showForm then
             form:Layout(start,false)
-            start = start+66
+            start = start+metrics.formHeight
         end
         filter:SetShown(tab == 1)
         filterText:SetText(missingOnly() and L("Show completed") or L("Hide completed"))
@@ -204,6 +273,8 @@ function P.panel(db, refresh, open)
         f:ResetSearch()
         automatic = auto
         db.collapsed.Language = true
+        db.collapsed.Theme = true
+        db.collapsed.TalentBuild = true
         reveal = index == 1 and model.missing == 0
         if auto then reminderFolds = {} end
         clear()
@@ -228,7 +299,7 @@ function P.panel(db, refresh, open)
     submit = function()
         local id, result = P.parse(link:GetText(),quantity:GetText())
         if not id then
-            hint:SetTextColor(unpack(amber))
+            hint:SetTextColor(unpack(colors.amber))
             hint:SetText(result)
             return
         end
@@ -245,8 +316,9 @@ function P.panel(db, refresh, open)
     function f:Display(newModel, index, auto)
         local previous = model
         model = newModel
+        if previous and previous.buildID~=model.buildID then self.inline:Cancel() end
         confirming = nil
-        self:SetProgress(model,index or self:IsShown())
+        self:SetProgress(model,index or (self:IsShown() and not self:IsClosing()))
         if not index and (not self:IsShown() or self:IsClosing()) then return end
         -- Opening takes a fresh baseline. A cold item cache is neither a
         -- shortage nor a clearance and must not re-arm a completed list.

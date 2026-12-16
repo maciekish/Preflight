@@ -5,7 +5,7 @@ ITEM_SOULBOUND="Seelengebunden"
 ITEM_DISENCHANT_ANY_SKILL="Entzauberbar"
 ITEM_DISENCHANT_NOT_DISENCHANTABLE="Kann nicht entzaubert werden"
 ITEM_DISENCHANT_MIN_SKILL="Entzaubern benötigt %1$s (%2$d)"
-for _,file in ipairs({"Language","Supplies","Inventory","Checklist"}) do
+for _,file in ipairs({"Language","Supplies","Talents","Inventory","Checklist"}) do
     assert(loadfile("SwicPreflight/"..file..".lua"))("SwicPreflight",P)
 end
 local skill, known, calls=100,true,0

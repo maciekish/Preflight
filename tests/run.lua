@@ -149,6 +149,116 @@ for _, c in ipairs({"WARRIOR","ROGUE","MAGE","PRIEST","SHAMAN","PALADIN","HUNTER
     end
 end
 
+-- Forever uses a combat config per spec slot, not the current shapeshift.
+do
+    reset("DRUID",60)
+    local active, groups, staged, fail, hidden, unavailable, calls = 1,1,false,false,false,false,0
+    local names = {"", "Raid healing"}
+    local points = {{4,31,16},{0,10,41}}
+    local reordered, cold = false,false
+    local function talentAPI()
+        if cold then return {} end
+        local trees={{groupID=40,skillLineID=574,displayName="Balance"},
+            {groupID=88,skillLineID=134,displayName="Farouche"},
+            {groupID=21,skillLineID=573,displayName="Restauration"}}
+        if reordered then trees[1],trees[2] = trees[2],trees[1] end
+        return trees
+    end
+    GetNumSpecGroups = function() return groups end
+    C_SpecializationInfo = {
+        GetActiveSpecGroup=function() return active end,
+        GetCombatConfigIDForSpecGroup=function(i) if not hidden then return i+30 end end,
+    }
+    C_ClassTalents = {GetActiveConfigID=function() return active+30 end}
+    C_Traits = {
+        GetConfigInfo=function(config)
+            if fail then error("not ready") end
+            if not unavailable then return {treeIDs={44}, name=names[config-30]} end
+        end,
+        ConfigHasStagedChanges=function(config) return staged and config==31 end,
+        GetGroupDisplayInfoByTreeID=function(tree) assert(tree==44);return talentAPI() end,
+        GetGroupCurrencyInfo=function(config,ids)
+            calls=calls+1
+            assert(table.concat(ids,",")== (reordered and "88,40,21" or "40,88,21"))
+            ids={40,88,21}
+            local result={}
+            for i=3,1,-1 do
+                local n=points[config-30][i]
+                if n>0 then result[#result+1]={traitNodeGroupID=ids[i],currencyInfos={{spent=n}}} end
+            end
+            return result
+        end,
+    }
+    local function update()
+        P.resetTalents()
+        scan()
+    end
+    scan(); eq(rows.water.on,false,"Feral lead");eq(rows.i17038.on,true,"still carries Rebirth")
+    eq(model.buildID,nil);eq(db.enabled.water,nil)
+    scan(); eq(calls,1,"do not rescan talent trees on every bag event")
+    reordered=true; update(); eq(rows.water.on,false,"Feral is a skill line, not a column number")
+    cold=true; update(); eq(rows.water.on,true)
+    cold=false; scan(); eq(rows.water.on,false,"retry incomplete talent data")
+    local count,which=GetNumSpecGroups,C_SpecializationInfo.GetActiveSpecGroup
+    GetNumSpecGroups=function() error("not available during login") end
+    update(); eq(rows.water.on,true)
+    GetNumSpecGroups=count; C_SpecializationInfo.GetActiveSpecGroup=nil
+    update(); eq(rows.water.on,true)
+    C_SpecializationInfo.GetActiveSpecGroup=which
+    reordered=false; update()
+    db.enabled.water=true; scan(); eq(rows.water.on,true,"Feral can opt in")
+    db.enabled.water=nil
+    groups=2; update()
+    eq(model.buildID,1);eq(model.builds[1].active,true);eq(model.builds[1].name,"Farouche")
+    eq(model.builds[2].name,"Raid healing")
+    local water,rebirth=rows.water.preference, rows.i17038.preference
+    assert(water and rebirth);eq(rows.camping.preference,nil)
+    db.targets[water]=11; db.enabled[water]=true; db.enabled[rebirth]=false
+    scan();eq(rows.water.goal,11);eq(rows.water.on,true);eq(rows.i17038.on,false)
+    active=2; update();eq(rows.water.on,true);eq(rows.water.goal,5);eq(rows.i17038.on,true)
+    eq(model.buildID,2);eq(model.builds[2].active,true)
+    db.enabled[rows.water.preference]=false
+    db.talentBuild=1; scan();eq(model.buildID,1);eq(rows.water.goal,11);eq(active,2)
+    db.enabled[water]=nil; scan();eq(rows.water.on,false)
+    db.enabled.water=true; scan();eq(rows.water.on,true,"inherit previous explicit setting")
+    db.talentBuild=99; scan();eq(model.buildID,2);eq(rows.water.on,false);eq(db.talentBuild,99)
+    db.enabled.water=nil; db.talentBuild=1
+    staged=true; points[1]={40,11,0}; update(); eq(rows.water.on,false,"ignore talent previews")
+    staged=false; update();eq(rows.water.on,true,"committed Balance build")
+    points[1]={12,12,0}; update();eq(rows.water.on,true,"no unique winner")
+    points[1]={0,0,0}; update();eq(rows.water.on,true,"no points assigned")
+    points[1]={3,39,9}; hidden=true; active=1; update()
+    eq(rows.water.on,false,"fallback reads active only");eq(model.builds[2].name,"Build 2")
+    fail=true; update();eq(rows.water.on,true,"API failure is safe")
+    fail=false; unavailable=true; update();eq(rows.water.on,true,"uncached configuration")
+    unavailable=false; hidden=false
+    reset("MAGE",60); update();eq(rows.water.on,true,"middle tree is not always Feral")
+    db.enabled[rows.i17032.preference]=false; scan();eq(rows.i17032.on,false)
+    active=2; update();eq(rows.i17032.on,true,"portal setting scoped to first build only")
+    reset("HUNTER",60);update();assert(rows.food.preference)
+    reset("ROGUE",60);update();eq(rows.water,nil)
+    C_Traits,C_ClassTalents,C_SpecializationInfo,GetNumSpecGroups=nil,nil,nil,nil
+    P.resetTalents()
+end
+
+-- A stale preference or a class-inspired skin must not change eligibility.
+for _, c in ipairs({"WARRIOR","ROGUE"}) do
+    reset(c,30)
+    db.theme,db.enabled.water,db.enabled.food = "MAGE",true,true
+    db.enabled.wrongAmmo,db.enabled.ammo = true,true
+    scan()
+    eq(rows.water,nil); eq(rows.food,nil)
+    eq(rows.ammo.value,nil); eq(rows.wrongAmmo.value,nil)
+    db.pack={159}; scan()
+    eq(rows.p159.ok,false,"only explicit water goes on the personal checklist")
+end
+reset("DRUID",30)
+db.theme="ROGUE"
+UnitPowerType=function() return 3,"ENERGY" end
+scan(); eq(rows.water.on,true,"shapeshifted druid still needs water")
+db.enabled.water=false; scan(); eq(rows.water.on,false)
+UnitPowerType=nil
+
 -- Check actual recommended supplies, not only whether each class can render.
 for _,case in ipairs({
     {"DRUID",30,17035,17034,2,true}, {"PRIEST",34,17056,nil,5,true},
@@ -520,7 +630,8 @@ function IsResting() return rest end
 function InCombatLockdown() return combat end
 local dead=false
 function UnitIsDeadOrGhost() return dead end
-function UnitOnTaxi() return false end
+local flying=false
+function UnitOnTaxi() return flying end
 C_Timer={After=function(_,fn) queue[#queue+1]=fn end}
 local function fire(event,arg)
     assert(registered[event],"missing event registration: "..event)
@@ -630,6 +741,42 @@ fire("BAG_UPDATE_DELAYED"); fire("PLAYER_LEAVING_WORLD"); flush()
 fire("UNIT_PET","player"); flush(); eq(scans,baseline,"no stale scans during transfer")
 fire("PLAYER_ENTERING_WORLD"); flush()
 eq(scans,baseline+1); eq(pops,5,"same rest state is not a new arrival")
+-- An unverifiable diet is not evidence of a shortage. The manual list
+-- can still ask to call the pet, without making a blank diet a vendor tip.
+reset("HUNTER",35)
+SwicPreflightDB=db
+shown=false
+fire("PLAYER_LOGIN")
+bags[0]={size=2,{1645,5}}
+clock=clock+65
+crossing(false)
+eq(pops,5,"a dismissed pet must not pop the checklist")
+eq(latest.missing,1,"do not claim a dismissed pet is fed")
+eq(latest[1][1].value,"Call pet")
+local diet=C_PetInfo.GetPetFoodTypes
+pet=true
+C_PetInfo.GetPetFoodTypes=function() return {} end
+crossing(true); crossing(false)
+eq(pops,5,"a cold pet cache is not a shortage")
+eq(latest[1][1].value,"Call pet")
+C_PetInfo.GetPetFoodTypes=diet
+crossing(true); crossing(false)
+eq(pops,6,"active hungry pet")
+shown=false; pet=false; bags[0][1]=nil
+crossing(true); crossing(false)
+eq(pops,7,"a real water shortage still opens the list")
+shown=false; flying=true; clock=clock+65
+crossing(true); crossing(false)
+eq(pops,7,"do not remind on a flight path")
+flying=false; fire("BAG_UPDATE_DELAYED"); flush()
+eq(pops,7,"no stale in-flight reminder")
+crossing(true); crossing(false)
+eq(pops,8,"normal reminders resume after landing")
+local beforeTalent=scans
+for _,e in ipairs({"PLAYER_TALENT_UPDATE","TRAIT_CONFIG_UPDATED","TRAIT_CONFIG_LIST_UPDATED",
+    "ACTIVE_TALENT_GROUP_CHANGED","ACTIVE_COMBAT_CONFIG_CHANGED"}) do fire(e) end
+flush()
+eq(scans,beforeTalent+1,"coalesce spec events")
 eq(PreflightDB,otherDB,"do not replace another addon's settings")
 eq(next(otherDB),nil,"leave the other saved table alone")
 eq(Preflight,otherAddon,"keep the other global")

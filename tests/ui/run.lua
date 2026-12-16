@@ -633,6 +633,17 @@ end
 
 local function savedDrawer()
     setup(true,false,nil,170)
+    if panel.SetTheme then
+        local toggle = barButton(343)
+        toggle:Fire("OnUpdate",.3)
+        toggle:Click()
+        toggle:Fire("OnUpdate",.07)
+        refresh()
+        toggle:Fire("OnUpdate",.14)
+        local icon = find(function(o) return o:GetParent()==toggle and o.kind=="FontString" end)
+        assert(icon:GetText()=="D" and not toggle:GetScript("OnUpdate"),"closing reversed on refresh")
+        step(.25)
+    end
     open(2)
     absent("tool10498")
     bags.skills[202] = 175; refresh()
@@ -674,6 +685,205 @@ local function savedDrawer()
         barButton(343):Click(); step(.3)
         assert(near(panel:GetBottom(),SwicPreflightBar:GetTop()) and row("p279950").data.ok)
     end
+end
+
+local function themes(drawer)
+    local class, previous = "MAGE", UnitClass
+    function UnitClass(unit) assert(unit=="player"); return "Mage",class end
+    setup(drawer)
+    open(2)
+    if SwicUI.version=="1.3.1" then
+        -- Addon managers can update Preflight before its library.
+        assert(not db.theme and row("drawer"))
+        UnitClass = previous
+        return
+    end
+    assert(#SwicUI.themes >= 15 and panel.theme.id == "default" and db.collapsed.Theme)
+    fold("Theme")
+    local function option(id)
+        return find(function(o)
+            return o.data and o.data.theme and o.data.theme.id == id and not o.data.classTheme
+        end)
+    end
+    assert(option("default").data.on and not option("MAGE").data.on)
+    assert(option("alliance").data.label == "Alliance" and option("horde").data.label == "Horde")
+    db.collapsed.Tradeskill = true
+    for _,theme in ipairs(SwicUI.themes) do
+        local selected = option(theme.id)
+        assert(selected.name:GetText() == theme.name)
+        for i,key in ipairs({"edge","gold","mint"}) do
+            local chip = selected.chips[i]
+            assert(chip:IsVisible() and chip.color[1]==theme.colors[key][1])
+        end
+        selected:Click()
+        assert(panel.theme.id == theme.id and db.theme == theme.id and option(theme.id).data.on)
+        assert(not db.classTheme and not db.collapsed.Theme and db.collapsed.Tradeskill)
+    end
+    click("Match my class")
+    assert(db.classTheme and db.theme=="MAGE" and not option("MAGE").data.on)
+    option("MAGE"):Click()
+    assert(not db.classTheme and option("MAGE").data.on)
+    click("Match my class")
+    for _,token in ipairs({"WARRIOR","DRUID","ROGUE","PRIEST","WARLOCK","SHAMAN","PALADIN","HUNTER","MAGE"}) do
+        class = token
+        setup(drawer,false,db)
+        assert(panel.theme.id==token and db.classTheme)
+    end
+    open(2)
+    local search = field(356)
+    for _,lang in ipairs(P.languages) do
+        P.setLanguage(lang[1])
+        refresh()
+        search:SetText(P.L("Parchment"))
+        assert(option("parchment").name:GetText()==P.L("Parchment"))
+        option("parchment"):Click()
+        assert(db.theme == "parchment" and not db.classTheme and db.collapsed.Theme)
+    end
+    class = "WARRIOR"
+    setup(drawer,false,db)
+    assert(panel.theme.id=="parchment" and db.collapsed.Tradeskill)
+    local function verifyTakeoff()
+        bags.drinks, bags.items[17031].count, bags.items[111] = 5,3,nil
+        bags.items[10498], bags.items[279950].count = {count=1},2
+        refresh()
+        step(.7)
+        assert(panel:IsDeparting())
+        local card = text("Cleared for takeoff"):GetParent():GetParent()
+        find(function(o) return o:GetParent()==card and o.texture==panel.theme.background end)
+        step(2)
+        assert(not panel:IsShown())
+    end
+    verifyTakeoff()
+    open(2)
+    fold("Theme")
+    option("default"):Click()
+    assert(not db.classTheme and panel.theme.id=="default")
+    bags.items[279950].count=1
+    open(1)
+    for _,widget in ipairs(wow.frames) do
+        if widget.chips then assert(not widget.chips[1]:IsVisible()) end
+    end
+    verifyTakeoff()
+    UnitClass = previous
+end
+
+local function talentBuilds(drawer)
+    local original, builds = P.checklist
+    P.checklist = function(...)
+        local model = original(...)
+        model.builds = builds
+        return model
+    end
+    local function absentSelector()
+        for _,widget in ipairs(wow.frames) do
+            assert(not widget:IsVisible() or widget.section~="TalentBuild")
+        end
+    end
+    local function option(id)
+        return find(function(widget)
+            local data = widget.data
+            return data and data.talent and data.buildID==id
+        end)
+    end
+    setup(drawer)
+    open(2)
+    absentSelector()
+    local frost = {id=41, name="Frost [5%] | PvP", active=true}
+    local fire = {id=7, name="Fire"}
+    local other = {id=22, name="Fire"}
+    builds = {frost}
+    refresh()
+    absentSelector()
+    builds = {frost,fire,other}
+    refresh()
+    assert(db.collapsed.TalentBuild)
+    fold("TalentBuild")
+    assert(option().data.on and option().name:GetText()=="Automatic")
+    assert(option().detail:GetText()=="Frost [5%] || PvP")
+    assert(option(7).value:GetText()=="#7" and option(22).value:GetText()=="#22")
+    option(7):Click()
+    assert(db.talentBuild==7 and option(7).data.on and not option().data.on)
+    assert(frost.active and not fire.active and not db.enabled.TalentBuild)
+    builds = {other,fire,frost}
+    fire.name = "Łódź\n|Ttexture|t "..string.rep("熔",80).." final"
+    frost.active,other.active = false,true
+    refresh()
+    assert(option(7).data.on and option().detail:GetText()=="Fire")
+    assert(option(7).tip:find("Łódź ||Ttexture||t",1,true) and option(7).tip:find("final"))
+    hover(option(7))
+    fold("TalentBuild")
+    local search = field(356)
+    search:SetText("łódź final")
+    assert(option(7).data.on and db.collapsed.TalentBuild)
+    search:SetText("[5%]")
+    assert(option(41))
+    search:SetText("")
+    builds = {other,frost}
+    refresh()
+    assert(db.collapsed.TalentBuild and db.talentBuild==7)
+    fold("TalentBuild")
+    assert(option().data.on and not option(41).data.on)
+    builds = {other,frost,fire}
+    setup(drawer,false,db)
+    open(2)
+    fold("TalentBuild")
+    assert(option(7).data.on)
+    option():Click()
+    assert(not db.talentBuild and option().data.on and other.active)
+    builds = {{id=33,name="   "},{id=94,name=nil}}
+    for _,lang in ipairs(P.languages) do
+        P.setLanguage(lang[1])
+        refresh()
+        assert(text(P.L("Talent build")) and option().name:GetText()==P.L("Automatic"))
+        assert(option().data.on and option().detail:GetText()=="")
+        assert(option(33).name:GetText()==P.L("Build %d",1))
+        assert(option(94).name:GetText()==P.L("Build %d",2))
+    end
+    builds = nil
+    refresh()
+    absentSelector()
+    P.checklist = original
+end
+
+local function scopedSettings(drawer)
+    local original, build = P.checklist, 17
+    local first, second = "spec:17:water", "spec:46:water"
+    P.checklist = function(state, saved)
+        local model = original(state,saved)
+        model.buildID = build
+        for _,check in ipairs(model[2]) do
+            if check.key=="water" then
+                local key = "spec:"..build..":water"
+                check.preference = key
+                if saved.enabled[key]~=nil then check.on = saved.enabled[key] end
+                check.goal = saved.targets[key] or check.goal
+            end
+        end
+        return model
+    end
+    setup(drawer)
+    db.enabled.water, db.targets.water = true,5
+    open(2)
+    field(356):SetText("Drinking water")
+    row("water"):Click()
+    assert(db.enabled[first]==false and db.enabled.water==true and db.enabled[second]==nil)
+    local box = edit("water")
+    box:SetText("8")
+    box:Fire("OnEnterPressed")
+    assert(db.enabled[first] and db.targets[first]==8 and db.targets.water==5)
+    box = edit("water")
+    box:SetText("18")
+    refresh()
+    assert(inline("water"):GetText()=="18")
+    build = 46
+    refresh()
+    closed()
+    box:Fire("OnEnterPressed")
+    assert(db.targets[first]==8 and not db.targets[second] and row("water").data.goal==5)
+    edit("water"):SetText("12")
+    panel.inline.save:Click()
+    assert(db.targets[first]==8 and db.targets[second]==12 and db.targets.water==5)
+    P.checklist = original
 end
 
 local function leftoverAmmo(drawer)
@@ -776,6 +986,9 @@ drawerEditing()
 scrolling()
 scaling()
 for _,drawer in ipairs({false,true}) do
+    talentBuilds(drawer)
+    scopedSettings(drawer)
+    themes(drawer)
     merchant(drawer)
     shopping(drawer)
     leftoverAmmo(drawer)

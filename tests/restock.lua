@@ -111,6 +111,19 @@ limit=20
 row={key="water",section="Supplies",on=true,goal=5}
 offer=assert(quote())
 assert(not offer.upgrade and offer.id==1708 and offer.amount==5 and offer.price==30,"water by tier, whole bundle only")
+row.preference="spec:1:water"
+db.enabled.water=false
+assert(quote(),"explicit build override beats old character setting")
+db.enabled[row.preference]=false
+assert(not quote(),"disabled for this build")
+db.enabled[row.preference]=true
+offer=assert(quote())
+local original=P.checklist
+P.checklist=function() return {{{key="water",section="Supplies",on=true,goal=5,preference="spec:2:water"}}} end
+assert(not buy(offer),"old quote cannot cross a build switch")
+P.checklist=original
+row.preference=nil; db.enabled.water=nil
+offer=assert(quote())
 state.drinks=5; assert(quote().disabled and not buy(offer))
 state.drinks=0; row.goal=11; assert(quote().amount==15 and quote().price==90)
 stock[2].numAvailable=5; assert(quote().amount==5)
@@ -151,6 +164,15 @@ offer=quote()
 local current = row
 row={key="ammo",on=true}
 assert(not P.buySupply(current,db,offer),"removed pack entry")
+row=current
+row={key="water",section="Supplies",on=true,goal=5,preference="spec:1:water"}
+state.drinks=2
+assert(buy(quote()))
+local n=#purchases
+row={key="water",section="Supplies",on=true,goal=7,preference="spec:2:water"}
+assert(quote().disabled and not buy(quote()) and #purchases==n,"pending purchase survives target or slot change")
+state.items[1708]={count=5}; state.drinks=7
+assert(quote().disabled)
 row=current
 BuyMerchantItem=function() error("merchant closed") end
 assert(not buy(quote()))

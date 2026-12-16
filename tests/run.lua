@@ -637,15 +637,19 @@ eq(SLASH_PREFLIGHT1,"/preflight")
 eq(SLASH_PREFLIGHT2,"/pf")
 eq(SlashCmdList.PREFLIGHT,otherHandler)
 -- Exercise clean Forever installs and individually occupied aliases.
-local function checkCommands(long, short)
+local function checkCommands(long, short, installed)
     local env = setmetatable({
         CreateFrame=function() return { SetScript=function() end, RegisterEvent=function() end } end,
+        C_AddOns={DoesAddOnExist=function(name) return installed and name == "Preflight" end},
         SlashCmdList={}, SLASH_OTHER1=long, SLASH_OTHER2=short,
     },{__index=_G})
     env._G = env
     setfenv(assert(loadfile("SwicPreflight/Main.lua")),env)("SwicPreflight",P)
     return env
 end
+local late = checkCommands(nil,nil,true)
+eq(late.SLASH_SWICPREFLIGHT1,"/pflight")
+eq(late.SLASH_SWICPREFLIGHT2,nil,"defer to an installed Preflight even if it loads later")
 local fresh = checkCommands()
 eq(fresh.SLASH_SWICPREFLIGHT1,"/pflight")
 eq(fresh.SLASH_SWICPREFLIGHT2,"/preflight")

@@ -2,6 +2,8 @@
 ## Title: Preflight - Always ready
 ## Notes: A departure checklist for your bags, gear and supplies. Type /preflight or /pf.
 ## Author: maciekish
+## X-Curse-Project-ID: 1880597
+## X-Website: https://github.com/maciekish/Preflight
 ## Version: 0.9.0-beta.2
 ## Dependencies: SwicUI
 ## OptionalDeps: QuestieDB, TomTom

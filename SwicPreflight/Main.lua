@@ -86,7 +86,9 @@ end
 function SwicPreflight_Toggle() open() end
 -- Keep our own command even when another addon already owns a short alias.
 SLASH_SWICPREFLIGHT1 = "/pflight"
-local used = {}
+local exists = C_AddOns and (C_AddOns.DoesAddOnExist or C_AddOns.GetAddOnInfo) or GetAddOnInfo
+local other = exists and exists("Preflight")
+local used = {["/preflight"]=other, ["/pf"]=other}
 for key, value in pairs(_G) do
     if type(key) == "string" and key:match("^SLASH_") and type(value) == "string" then
         used[value:lower()] = true

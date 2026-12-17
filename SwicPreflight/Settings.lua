@@ -2,7 +2,7 @@ local _, P = ...
 local media = "Interface\\AddOns\\SwicPreflight\\Media\\"
 local L, UI = P.L, SwicUI
 
-local sounds = {classic="Classic", soft="Soft", short="Short"}
+local sounds = {classic="Classic", soft="Soft", harp="Harp", crystal="Crystal", forge="Forge"}
 local soundHandle
 local function selectedSound(db)
     return (db.reminderSound == "off" or sounds[db.reminderSound]) and db.reminderSound or "classic"
@@ -327,7 +327,8 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         local sound = selectedSound(db)
         local options = {}
         for _,option in ipairs({{"classic","Classic cabin"},{"soft","Soft double"},
-                {"short","Short call"},{"off","Off"}}) do
+                {"harp","Hearth harp"},{"crystal","Arcane crystal"},
+                {"forge","Dwarven forge"},{"off","Off"}}) do
             options[#options+1] = {sound=true, code=option[1], label=L(option[2]), on=sound==option[1]}
         end
         groups[#groups+1] = {key="Sound",name="Sound",rows=options}

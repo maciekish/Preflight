@@ -168,24 +168,32 @@ sound("soft"):Click()
 assert(db.reminderSound=="soft" and played[#played]==prefix.."Soft.ogg" and sound("soft").data.on)
 setup(db); nav("Sound")
 assert(sound("soft").data.on)
-sound("short"):Click()
-assert(db.reminderSound=="short" and played[#played]==prefix.."Short.ogg" and stopped[#stopped]==1)
+assert(not sound("short"))
+for i,choice in ipairs({{"harp","Harp"},{"crystal","Crystal"},{"forge","Forge"}}) do
+    local code=choice[1]
+    sound(code):Click()
+    assert(db.reminderSound==code and played[#played]==prefix..choice[2]..".ogg" and stopped[#stopped]==i)
+    setup(db); nav("Sound")
+    assert(sound(code).data.on and #played==i+1)
+end
 sound("off"):Click()
-assert(db.reminderSound=="off" and #played==2 and stopped[#stopped]==2 and sound("off").data.on)
+assert(db.reminderSound=="off" and #played==4 and stopped[#stopped]==4 and sound("off").data.on)
 P.playReminder(db)
-assert(#played==2)
+assert(#played==4)
 setup(db); nav("Sound")
 assert(sound("off").data.on and db.reminderSound=="off")
-db.reminderSound="invalid"
-P.playReminder(db)
-assert(played[#played]==prefix.."Classic.ogg")
-setup(db); nav("Sound")
-assert(sound("classic").data.on)
+for _,code in ipairs({"short","invalid"}) do
+    db.reminderSound=code
+    P.playReminder(db)
+    assert(played[#played]==prefix.."Classic.ogg")
+    setup(db); nav("Sound")
+    assert(sound("classic").data.on and not sound("short"))
+end
 sound("classic"):Click()
-assert(db.reminderSound=="classic" and played[#played]==prefix.."Classic.ogg" and stopped[#stopped]==3)
+assert(db.reminderSound=="classic" and played[#played]==prefix.."Classic.ogg" and stopped[#stopped]==6)
 local search=wow.find(function(o) return o.kind=="EditBox" and o:GetWidth()==420 end)
 search:SetText("Soft double")
-assert(sound("soft") and not sound("short"))
+assert(sound("soft") and not sound("harp") and not sound("crystal") and not sound("forge"))
 search:SetText("")
 -- All real categories, including dual-spec, fit above the version footer.
 model[2]={}

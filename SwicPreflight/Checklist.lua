@@ -116,6 +116,12 @@ function P.checklist(s, db)
     add("Display", "cityExit", L("Near city exits"), L("Show missing checks on the way out of a capital, before leaving rest."), true)
     add("Display", "enter", L("Show on entering rest"), L("Also open in town or when logging in rested."), false)
     add("Display", "hide", L("Auto-close when clear"), L("Play the takeoff animation and collapse the checklist when the last task clears."), true)
+    local updates = add("Display", "updates", L("Preflight updates"),
+        L("Share your installed version with your guild, party or raid. Show a check if someone has a newer version."), true)
+    if updates.on and db.peerVersion then
+        local newer, current = P.newerVersion(db)
+        if newer then status(updates,false,newer,L("Installed: %s",current)) end
+    end
     add("Town", "confirmActions", L("Confirm actions"), L("Click twice to buy, sell, repair or bank items."), false)
     local bank = add("Town", "bank", L("Bank reagents"), L("Bank spare crafting materials and other classes’ spell reagents. Keep active supplies."), true)
     local junk = add("Town", "junk", L("Sell junk"), L("Poor-quality items with a vendor price. Tracked items are kept."), true)

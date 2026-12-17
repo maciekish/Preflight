@@ -19,6 +19,12 @@ Install **SwicUI 1.7.3 or later** and **SwicPreflight** as separate folders insi
 
 Find **Language** in the sidebar under Theme. Automatic follows the game language. Choose English, Deutsch, Español, Français, Polski, Português (BR) or Русский to override it per character. Item names, linked items and pet diets come from WoW in the client language. SwicUI supplies the [Inter](https://github.com/rsms/inter) font (static instance, 450) under the [SIL Open Font License](https://github.com/maciekish/SwicUI/blob/main/SwicUI/Media/Inter-OFL.txt).
 
+## Preflight updates
+
+**Settings → Display → Preflight updates** is on by default. Starting with 1.0.0, Preflight shares only its installed version through WoW’s guild, party and raid addon messages. It never whispers strangers, checks a website or downloads anything.
+
+When another copy reports a newer version, the checklist shows that version beside your installed one. This is a player report, not proof of a published release. Check your addon manager to update. No report means no row, not a guarantee that you’re current. Reports expire after seven days and clear when you catch up. Turning the check off stops sharing and forgets the report for that character.
+
 ## Town actions
 
 Directions prefer an accessible seller of that item on your continent. If no seller is known, ordinary tradeable supplies such as potions and bandages can point to a friendly auctioneer instead. Availability and price depend on current listings. No auction is searched or purchased.

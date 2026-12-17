@@ -2,7 +2,8 @@
 
 A departure checklist for World of Warcraft: Forever. Read applicable
 local coding rules and this guide. Use main unless explicitly directed otherwise.
-Keep unreleased work local until publication is approved.
+After testing, update Maciej’s local PC automatically. Keep changes local
+until he explicitly requests a release. Do not push, tag or upload before that.
 
 ## Boundaries
 
@@ -43,14 +44,16 @@ Keep unreleased work local until publication is approved.
 
 ## Releases and installation
 
-- Update the TOC version only for an intended build. Use 2–4 distinct
+- Starting at 1.0.0 use major.minor.patch: breaking changes, compatible
+  features and fixes respectively. Keep the public TOC version on local builds
+  so peer checks never advertise unreleased versions. Use 2–4 distinct
   player-facing `Release-note:` lines across a release. Under 60 characters
   each, plain English, group related outcomes. No hashes, jargon, internal
   work or promises. Review the automatically generated What's changed.
 - Preview the committed build with
   `python3 -B "${SWICUI_DIR:-../SwicUI}/scripts/release.py" vX.Y.Z --output /tmp/new-release-dir`.
   Validate one SwicPreflight/ folder and its required SwicUI dependency.
-- Once publication is approved, a matching vX.Y.Z or vX.Y.Z-beta.N tag runs
+- Once publication is approved, a matching vX.Y.Z tag runs
   the test and release workflow. Main and pull requests test only. Verify the
   published ZIP. Set the required dependency separately on CurseForge.
 - Back up prior builds outside AddOns before updating. Verify both addons

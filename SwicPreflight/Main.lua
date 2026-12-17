@@ -58,6 +58,7 @@ local function stillRelevant()
 end
 
 local function refresh(key)
+    if inWorld and key=="updates" then P.updateSharing(db,true) end
     if inWorld and (key=="flightMaster" or key=="cityExit") then
         if db.enabled.flightMaster==false and db.enabled.cityExit==false then
             stopMoving()
@@ -183,7 +184,7 @@ SlashCmdList.SWICPREFLIGHT = function(text)
     else open() end
 end
 
-events:SetScript("OnEvent", function(_, event, arg)
+events:SetScript("OnEvent", function(_, event, arg, message, channel)
     if event == "PLAYER_LOGIN" then
         SwicPreflightDB = P.defaults(SwicPreflightDB or {})
         db = SwicPreflightDB
@@ -192,19 +193,27 @@ events:SetScript("OnEvent", function(_, event, arg)
         panel = P.panel(db, refresh, open)
     elseif event == "PLAYER_LEAVING_WORLD" then
         inWorld = false
+        P.updateSharing(db,false)
         stopMoving()
         nearby,talking,pending = nil,nil,nil
         approachWarning = nil
         P.merchantOpen, P.bankOpen, P.interaction = false, false, nil
     elseif event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
+        P.updateSharing(db,true)
         baseline()
         P.resetTalents()
         -- Establish a baseline at login; never infer an exit from a reload.
         if resting == nil then resting = false end
         restChanged()
+    elseif event=="GROUP_LEFT" then
+        P.leftGroup(arg)
     elseif not inWorld then
         return
+    elseif event=="CHAT_MSG_ADDON" then
+        if P.receiveVersion(db,arg,message,channel) then schedule() end
+    elseif event=="PLAYER_GUILD_UPDATE" or event=="GROUP_JOINED" then
+        P.updateSharing(db,true)
     elseif event=="PLAYER_STARTED_MOVING" then
         startMoving()
     elseif event=="PLAYER_STOPPED_MOVING" then
@@ -265,6 +274,7 @@ for event in pairs(talentEvents) do events:RegisterEvent(event) end
 for _, event in ipairs({
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "PLAYER_MONEY",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+    "CHAT_MSG_ADDON", "GROUP_JOINED", "GROUP_LEFT", "PLAYER_GUILD_UPDATE",
     "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
     "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
     "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "GOSSIP_SHOW", "GOSSIP_CLOSED",

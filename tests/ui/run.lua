@@ -261,6 +261,27 @@ for _,lang in ipairs(P.languages) do
         and box:GetBottom() >= panel.settings.viewport:GetBottom()-.01, "Offscreen amount in "..lang[1])
 end
 
+for _,drawer in ipairs({true,false}) do
+    setup(drawer)
+    local saved = P.newerVersion
+    db.peerVersion = "1.10.0"
+    P.newerVersion = function() return "1.10.0","1.0.0" end
+    refresh()
+    step(.4)
+    local update = row("updates")
+    assert(update.data.label=="Preflight updates" and update.data.value=="1.10.0")
+    assert(text("Installed: 1.0.0") and not update.data.action and not update.data.vendorItems)
+    update:Click()
+    step(.4)
+    assert(panel.settings:IsShown() and row("updates").data.on)
+    row("updates"):Click()
+    assert(db.enabled.updates==false)
+    panel.settings:Hide()
+    step(.4)
+    absent("updates")
+    P.newerVersion = saved
+end
+
 local function settings(drawer)
     setup(drawer)
     bags.skills[333],bags.skills[165],bags.skills[197] = 150,180,170
@@ -268,7 +289,7 @@ local function settings(drawer)
     db.pack = {279950}
     open(2)
     local search = field(420)
-    for _,key in ipairs({"flightMaster","cityExit"}) do
+    for _,key in ipairs({"flightMaster","cityExit","updates"}) do
         assert(row(key).data.on and db.enabled[key]~=false)
         row(key):Click(); assert(db.enabled[key]==false and not row(key).data.on)
         row(key):Click(); assert(db.enabled[key]==true and row(key).data.on)

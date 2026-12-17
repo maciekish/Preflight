@@ -5,6 +5,7 @@ local L, UI = P.L, SwicUI
 -- Native textures come from the player's client. Item art follows the
 -- actual tier, independent of the UI locale or any auction listings.
 local taskIcons = {
+    updates="INV_Misc_Gear_03",
     repair="Trade_BlackSmithing", bank="INV_Box_01", junk="INV_Misc_Coin_01",
     space="INV_Misc_Bag_10", disenchant="INV_Misc_Gem_Amethyst_01",
     food="INV_Misc_Food_14", foodSlots="INV_Misc_Food_15",

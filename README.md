@@ -18,6 +18,7 @@ By default, the checklist opens as you approach a flight master, head out of a c
 - **Professions:** tools, fishing gear, camp supplies and soulbound items you can disenchant.
 - **Camp:** your Cozy Sleeping Bag appears on the checklist when the game confirms you own it; a bag in your personal bank still needs to be packed. You can turn this check off.
 - **Your own pack list:** drop in an item from your bags or paste a link and set the quantity you want.
+- **Preflight updates:** see your installed version and the newer one reported by a guild, party or raid member. Turn this off under **Settings → Display**.
 
 ## While you’re in town
 
@@ -41,7 +42,7 @@ Completed tasks get a green check over their game icon. Prefer the original symb
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.8) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.3 or newer for paired previews and illustrated frames.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.3 or newer for paired previews and illustrated frames.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

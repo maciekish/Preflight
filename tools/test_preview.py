@@ -47,5 +47,27 @@ class IconTests(unittest.TestCase):
         get.assert_not_called()
 
 
+class ReferenceTests(unittest.TestCase):
+    @patch("preview.urlopen", side_effect=AssertionError("preview made a network request"))
+    def test_display_uses_verified_reference(self, get):
+        with preview.texture_source(134387) as image:
+            self.assertEqual(image.size, (56, 56))
+            self.assertEqual(hashlib.sha256(image.convert("RGB").tobytes()).hexdigest(),
+                             "c6708616b3d8802826918fec7619bba24a8ed9e4f0c3d3a7ce40a927fc898a11")
+        get.assert_not_called()
+
+    def test_changed_order_cannot_swap_icons(self):
+        with patch.dict(preview.MANIFEST, {"reference": list(reversed(preview.MANIFEST["reference"]))}):
+            preview.reference.cache_clear()
+            with self.assertRaisesRegex(ValueError, "reference"):
+                preview.reference()
+
+    def test_changed_reference_fails_before_rendering(self):
+        with patch.dict(preview.MANIFEST, {"referenceSHA256": "bad"}):
+            preview.reference.cache_clear()
+            with self.assertRaisesRegex(ValueError, "reference"):
+                preview.reference()
+
+
 if __name__ == "__main__":
     unittest.main()

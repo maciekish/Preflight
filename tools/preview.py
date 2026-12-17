@@ -8,6 +8,7 @@ import re
 import sys
 from functools import lru_cache
 from http.client import IncompleteRead
+from io import BytesIO
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -59,12 +60,62 @@ def icon(name):
     raise ValueError(f"No verified preview artwork for {name}: {'; '.join(failures)}")
 
 
-def texture_file(name):
+KEY = ROOT / "docs" / "task-icons.png"
+
+
+def tile(index):
+    x, y = 32 + index % 3 * 340, 96 + index // 3 * 78
+    return x, y, x + 56, y + 56
+
+
+def reference_digest(data):
+    # Bind the order to the pixels, so editing the index cannot silently swap two icons.
+    return hashlib.sha256("\n".join(MANIFEST["reference"]).encode("ascii") + data).hexdigest()
+
+
+def make_reference():
+    """Explicit maintenance step. The standard render never requests artwork."""
+    labels = {"inv_box_01": "Bank reagents", "trade_blacksmithing": "Repair gear",
+              "inv_misc_coin_01": "Sell junk"}
+    for row in ITEMS.values():
+        labels.setdefault(row["icon"], row["name"])
+    entries = MANIFEST["reference"]
+    rows = math.ceil(len(entries) / 3)
+    page = Image.new("RGB", (1056, 140 + rows * 78), "#0b1322")
+    draw = ImageDraw.Draw(page)
+    face = str(LIBRARY / "SwicUI" / "Media" / "Inter.ttf")
+    title, label, note = (ImageFont.truetype(face, n) for n in (30, 21, 16))
+    draw.text((32, 24), "Preflight   /   Task icons", "#ffda93", title)
+    draw.line((32, 73, 1024, 73), "#485673")
+    for i, name in enumerate(entries):
+        x, y, right, bottom = tile(i)
+        if label.getlength(labels[name]) > 256:
+            raise ValueError(f"Label too wide: {name}")
+        with Image.open(icon(name)) as source:
+            page.paste(source.convert("RGB"), (x, y, right, bottom))
+        draw.text((x + 72, y + 28), labels[name], "#eff5ff", label, anchor="lm")
+    draw.text((32, page.height - 41), "Preview examples    /    World of Warcraft artwork © Blizzard Entertainment",
+              "#afc3dd", note)
+    page.save(KEY)
+    print(KEY, reference_digest(KEY.read_bytes()))
+
+
+@lru_cache(maxsize=1)
+def reference():
+    data = KEY.read_bytes()
+    if reference_digest(data) != MANIFEST["referenceSHA256"]:
+        raise ValueError(f"Check the reviewed task icon reference: {KEY}")
+    return Image.open(BytesIO(data)).convert("RGB")
+
+
+def texture_source(name):
     if isinstance(name, int):
-        return icon(NAMES[name])
-    if name.lower().startswith("interface\\icons\\"):
-        return icon(name.split("\\")[-1].lower())
-    return asset(name).with_suffix(".tga")
+        name = NAMES[name]
+    elif name.lower().startswith("interface\\icons\\"):
+        name = name.split("\\")[-1].lower()
+    else:
+        return Image.open(asset(name).with_suffix(".tga"))
+    return reference().crop(tile(MANIFEST["reference"].index(name)))
 
 
 def asset(name):
@@ -91,7 +142,7 @@ def rgba(values, opacity=1):
 def texture(frame, size, alpha):
     if frame.color is not None:
         return Image.new("RGBA", size, rgba(frame.color, alpha))
-    with Image.open(texture_file(frame.texture)) as source:
+    with texture_source(frame.texture) as source:
         if frame.uv is not None:
             u, v, top, bottom = (frame.uv[i] for i in range(1, 5))
             source = source.crop((round(source.width * u), round(source.height * top),
@@ -182,7 +233,9 @@ def render(frames, zoom, warnings, view=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--output", type=Path)
+    mode.add_argument("--write-icon-key", action="store_true", help="Rebuild the illustrated task key from verified sources")
     parser.add_argument("--zoom", type=float, default=2, help="Pixels per design unit (1-4)")
     parser.add_argument("--theme", action="append", help="Theme name or ID; repeat to combine")
     parser.add_argument("--view", choices=VIEWS, action="append", help="Repeat to combine views")
@@ -190,6 +243,9 @@ def main():
                         choices=("auto","enUS","frFR","deDE","esES","ruRU","ptBR","plPL"))
     parser.add_argument("--strict", action="store_true", help="Fail on horizontal text overflow")
     args = parser.parse_args()
+    if args.write_icon_key:
+        make_reference()
+        return
     if not 1 <= args.zoom <= 4:
         parser.error("--zoom must be between 1 and 4")
     lua = LuaRuntime(unpack_returned_tuples=True)

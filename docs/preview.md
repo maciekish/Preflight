@@ -4,15 +4,10 @@ These are simulations, not in-game captures. The renderer loads both
 addons in TOC order under Lua 5.1, using SwicUI's test frames. It runs the
 real checklist and panel code with synthetic bags and character data. No WoW
 account, SavedVariables, local game files, desktop session or system fonts are used.
-The first render fetches only the required 56 px JPEGs from Blizzard's
-render.worldofwarcraft.com. Subsequent renders use the verified cache in
-~/.cache/preflight-icons (override with PREFLIGHT_ICON_CACHE). No icons are
-distributed with either addon. When adding a sample item, use the Forever
-Item and ItemSparse records (baseline 1.60.1.71427) and resolve its FileDataID
-with the WoW community listfile. Put its lowercase basename, item properties
-and SHA-256 of the reviewed JPEG in tools/preview-items.json. The renderer
-tries alternate Blizzard regions on a download error or checksum mismatch.
-Only the exact reviewed image is accepted. A changed cache entry fails the render. The game uses the live item API.
+Rendering works offline after dependency installation. The [task icon key](task-icons.png)
+is the single reviewed visual reference for the examples. Its checksum covers
+both the PNG and the order of the entries. No icon files are distributed
+with either addon. In game the addon uses the client's own item API.
 
 ## Rebuild the gallery
 
@@ -75,3 +70,24 @@ the drawer opens inward from each edge, the side rails keep their counts
 upright, and no artwork competes with the title, count, gear or chevron.
 Look for gaps, doubled borders, clipped text and poor contrast in both the
 light and dark themes. A passing render alone is not a visual review.
+
+
+## Updating the task icon key
+
+Only needed when the example inventory changes. Use Forever's Item and
+ItemSparse records (baseline 1.60.1.71427) and resolve the FileDataID using
+the WoW community listfile. Add the item data, lowercase icon basename and
+SHA-256 of its reviewed Blizzard 56 px JPEG to `tools/preview-items.json`.
+Append the icon to `reference` if new. From the same virtual environment:
+
+```sh
+.venv/bin/python -B tools/preview.py --write-icon-key
+.venv/bin/python -B tools/test_preview.py
+```
+
+Between those commands, visually check the key and store the printed digest
+in `referenceSHA256`. Rerender the full gallery and review the diff. The
+maintenance command uses `~/.cache/preflight-icons` (or `PREFLIGHT_ICON_CACHE`)
+and downloads missing originals from render.worldofwarcraft.com. Only exact
+SHA-256 matches are accepted. Regional servers can return different JPEGs for
+the same request. Never replace a digest based solely on a download error.

@@ -11,7 +11,7 @@ Install **SwicUI 1.5.0 or later** and **SwicPreflight** as separate folders insi
 
 **Theme** changes the look of this character's panel immediately. Choose **Default** for the original sky, **Match my class** for automatic class colors or any of the 14 alternatives, including **Parchment** for a light background. Your theme never changes which supplies are checked.
 
-**Settings → Display → Task icons** uses the game's own artwork. A green check marks completed tasks. Switch it off for the original exclamation points and checks.
+**Settings → Display → Task icons** uses the game's own artwork. [See the icon key](task-icons.png). A green check marks completed tasks. Switch it off for the original exclamation points and checks.
 
 **Talent build** appears once you unlock dual talents. **Automatic** follows the active slot. Select a named build to pack for that slot while playing another one. Preflight never changes your talents. Each slot can have its own switches and quantities for Class supplies, Drinking water and Pet food. Both inherit your existing choices until you customize them. Professions, town tasks and the Pack list are shared by the character. If you change builds during an edit, the unfinished amount is cancelled.
 

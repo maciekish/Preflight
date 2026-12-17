@@ -278,3 +278,46 @@ move(1568,266,-43);expect(before+4,"walk up from five yards away")
 fire("PLAYER_STOPPED_MOVING")
 C_Map=previous
 print("PASS: Undercity ramp, near start, reapproach and city-map fallback")
+
+-- The last issue can be snoozed and restored without leaving the tower.
+-- Drive the actual snooze and reminder code, including the chime.
+local chimes=0
+function time() return math.floor(clock) end
+P.playReminder=function() chimes=chimes+1 end
+local issue={key="foodSlots",on=true,ok=false,value="12 / 8",tip="Consumable slots"}
+P.checklist=function()
+    local row={key=issue.key,on=true,ok=false,value=issue.value,tip=issue.tip}
+    local todo,done={row},{}
+    P.snoozeApply(db,todo,done,{row},{},false)
+    return {todo,total=16,missing=#todo}
+end
+reset();db.enabled.drawer=true
+faction,map,x,y,z="Horde",1,1678,-4355,61
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1678,-4335,61)
+assert(chimes==1 and shown,"initial approach to Doras")
+P.snooze(db,issue,"logout");settingsRefresh()
+shown=false
+P.snooze(db,issue,nil);settingsRefresh()
+assert(not shown and chimes==1,"undo alone must not chime")
+move(1678,-4334,61)
+assert(chimes==1,"no chime from jitter")
+move(1678,-4326,61);move(1678,-4319,61)
+assert(chimes==2 and shown,"15/16 after undo should chime on a fresh approach to Doras")
+shown=false;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
+clock=clock+70;move(1678,-4316,61)
+assert(chimes==2,"no second chime on the same visit")
+fire("PLAYER_STOPPED_MOVING")
+
+-- A silent crossing while ready must not consume the next real approach.
+reset();P.snooze(db,issue,"logout");settingsRefresh()
+x,y,z=1676,-4356,61
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1676,-4334,61);move(1676,-4329,61)
+assert(chimes==2 and not shown)
+P.snooze(db,issue,nil);settingsRefresh()
+move(1676,-4331,61);assert(chimes==2 and not shown,"walking away after undo")
+move(1676,-4322,61);move(1676,-4313,61)
+assert(chimes==3 and shown,"walk back after crossing while snoozed")
+fire("PLAYER_STOPPED_MOVING")
+print("PASS: Doras, 15/16 after undo, silent entry, fresh chime and duplicate suppression")

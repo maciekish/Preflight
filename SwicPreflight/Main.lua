@@ -1,7 +1,7 @@
 local _, P = ...
 local events = CreateFrame("Frame")
 local panel, db, resting, pending, scheduled, waiting
-local lastWarning, warnedAt, approachWarning
+local lastWarning, warnedAt, approachWarning, wasReady
 local nearby, talking, movement
 local inWorld, hunter = false, false
 local startMoving, stopMoving
@@ -14,6 +14,16 @@ local function read()
     local state = P.scan(db.enabled.allConsumables,nil,db)
     waiting = state.pending
     local model=P.checklist(state, db)
+    -- A snooze can clear the last shortage between movement events. Once
+    -- it returns, require a new approach, not a click or a full trip away.
+    if not model.loading then
+        if model.missing==0 then
+            lastWarning,approachWarning = nil,nil
+        elseif wasReady and nearby=="flightMaster" and not pending then
+            nearby = P.approach(db.enabled,true)
+        end
+        wasReady = model.missing==0
+    end
     if P.merchantOpen then
         P.learnRepair(state,db)
         P.learnSupplies(model,db,state)
@@ -28,7 +38,7 @@ local function shouldRemind(model)
     if pending=="enter" and P.returningFromTrip then return false end
     local direction = pending
     pending = nil
-    if model.missing == 0 then lastWarning,approachWarning = nil,nil; return false end
+    if model.missing == 0 then return false end
     -- One departure may cross a gate, open a map and lose Zzz.
     local issues = {direction=="enter" and "enter" or "exit"}
     for _, row in ipairs(model[1]) do

@@ -482,6 +482,12 @@ local function docking(drawer)
     local function check(point,x,y)
         local a,ref,b,dx,dy = frame:GetPoint()
         assert(a==point and b==point and ref==UIParent and frame:GetNumPoints()==1)
+        if drawer and frame.side then
+            assert(frame.side==point and (point=="LEFT" or point=="RIGHT"))
+            local limit=(UIParent:GetHeight()-frame:GetHeight()*frame:GetScale())/2
+            y=math.max(-limit,math.min(y,limit))
+            assert(frame:GetBottom()>=-.001 and frame:GetTop()*frame:GetScale()<=UIParent:GetHeight()+.001)
+        end
         assert(near(dx*frame:GetScale(),x) and near(dy*frame:GetScale(),y))
     end
     local cx,cy = UIParent:GetCenter()
@@ -503,6 +509,12 @@ local function docking(drawer)
             for _,x in ipairs(cases(cx,w,"LEFT","RIGHT")) do
                 for _,y in ipairs(cases(cy,h,"BOTTOM","TOP")) do
                     local point = y[2]..x[2]
+                    -- Start each independent five-pixel snap case with the
+                    -- same horizontal dimensions used to calculate w/h.
+                    if drawer and frame.side then
+                        drag(cx,cy)
+                        assert(frame:GetWidth()==384 and frame:GetHeight()==42)
+                    end
                     drag(x[1],y[1])
                     check(point=="" and "CENTER" or point,x[3],y[3])
                 end
@@ -669,6 +681,58 @@ local function taskIcons()
     art("food",103770,true)
     art("wrongAmmo",111285,false)
     C_Item.GetItemIconByID=before
+end
+
+local function sideDrawer()
+    for _,side in ipairs({"LEFT","RIGHT"}) do
+        setup(true)
+        local bar=SwicPreflightBar
+        if not panel.theme or not panel.theme.metrics.sideWidth then return end
+        bar:Fire("OnDragStart");bar:ClearAllPoints()
+        bar:SetPoint(side,UIParent,side,0,0);bar:Fire("OnDragStop")
+        assert(db.drawerDock==side and bar:GetHeight()>bar:GetWidth())
+        local function control(y)
+            return find(function(o)
+                return o.kind=="Button" and o:GetParent()==bar and select(5,o:GetPoint())==y
+            end)
+        end
+        local gear,toggle=control(-135),control(-175)
+        local function attached()
+            if side=="LEFT" then assert(near(panel:GetLeft(),bar:GetRight()))
+            else assert(near(panel:GetRight(),bar:GetLeft())) end
+            assert(panel:GetBottom()>=-.01 and panel:GetTop()*panel:GetScale()<=UIParent:GetHeight()+.01)
+        end
+        attached()
+        toggle:Click();step(.06)
+        local partial=panel:GetWidth()
+        assert(partial<384 and partial>1)
+        local alpha=panel.body:GetAlpha()
+        toggle:Click()
+        assert(panel.body:GetAlpha()==alpha,"reversing the side drawer flashed")
+        assert(near(panel:GetWidth(),partial),"reversing the side drawer jumped to full width")
+        step(.3); attached()
+        toggle:Click();step(.25);assert(not panel:IsShown() and bar:IsShown())
+        toggle:Click();step(.08)
+        partial=panel:GetWidth()
+        bags.drinks=5;refresh()
+        assert(near(panel:GetWidth(),partial),"a completed task interrupted the slide")
+        bags.drinks=0;refresh();step(.3)
+        toggle:Click();step(.25)
+        gear:Click();step(.11)
+        assert(near(panel:GetWidth(),192) and panel.body:GetAlpha()==.5)
+        refresh(); assert(near(panel:GetWidth(),192))
+        step(.25); attached(); assert(row("drawer"))
+        if panel.SetTheme then panel:SetTheme("horde") end
+        assert(near(panel:GetWidth(),384));attached()
+        setup(true,false,db);bar=SwicPreflightBar;assert(bar.side==side);attached()
+        bags.drinks,bags.items[17031].count,bags.items[111],bags.items[279950].count=5,3,nil,2
+        bags.items[10498]={count=1}
+        refresh(); step(2.49)
+        assert(panel:IsDeparting() and panel:GetWidth()<384)
+        step(.4);assert(not panel:IsShown() and bar:IsShown())
+        open(1);step(.3); attached(); assert(panel:GetWidth()==384)
+        panel:ResetPosition();assert(bar:GetWidth()==384 and not bar.side and not db.drawerDock)
+    end
 end
 
 local function settingsMotion()
@@ -1104,6 +1168,7 @@ packList()
 settings()
 drawerEditing()
 settingsMotion()
+sideDrawer()
 taskIcons()
 scrolling()
 scaling()

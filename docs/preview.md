@@ -19,7 +19,9 @@ For a ready-made set, open the [Test and release workflow](https://github.com/ma
 select a successful run and download **theme-previews** under Artifacts (kept for 30 days).
 For CurseForge, use the numbered `*-drawer.png` files in order. Feature
 `01-default-drawer.png` first and label each caption as a simulated preview.
-Keep the original game capture under docs/listing as the content reference.
+Follow the 15 drawer shots with `14-alliance-bottom.png` (opens upward) and
+`11-mage-right.png` (slides left). Keep the original game capture under
+docs/listing as the content reference.
 The README's simulated preview comes from the same first PNG.
 
 Use Python 3.12 and the matching SwicUI checkout beside Preflight. If they
@@ -32,10 +34,11 @@ python3.12 -m venv .venv
 .venv/bin/python -B tools/preview.py --output /tmp/preflight-gallery --strict
 ```
 
-Each theme in SwicUI's catalog generates six PNGs: the open drawer, collapsed
-bar, window, settings, pack list and open selector. File names use the catalog
-order and theme name, for example `01-default-drawer.png`. Use a fresh output
-folder when comparing releases. Do not commit generated samples as game captures.
+Each of the 15 themes generates ten PNGs (150 total): the floating drawer,
+collapsed bar, full window, settings, pack list, open theme selector and four
+docked drawers. File names use the catalog order, theme and view, for example
+`01-default-drawer.png` or `11-mage-left.png`. Use a fresh output folder when
+comparing releases. Do not commit generated samples as game captures.
 
 ```sh
 .venv/bin/python -B tools/preview.py --output /tmp/preflight-compact \
@@ -43,6 +46,10 @@ folder when comparing releases. Do not commit generated samples as game captures
 ```
 
 - Repeat `--theme` (ID or English name) or `--view` to select several.
+- Use `--view top`, `--view bottom`, `--view left` or `--view right` to isolate
+  an edge. The bar sits flush with that edge of the image, with space on the
+  opposite side. The simulator checks that the bar touches the corresponding
+  edge of the screen and the panel meets the bar before framing the image.
 - `--zoom` is the physical pixel count per design unit, from 1 to 4. The
   character's panel scale stays at 75%. The default, 2, is useful for review.
 - Use `--locale enUS` for an all-English run. By default the Paladin example
@@ -57,3 +64,13 @@ the current build's artwork and action controls. The nine class examples use
 their own levels and supplies. Like any mock, the renderer approximates client
 font hinting, alpha compositing and pixel snapping. Verify inside Forever
 before attributing a one-pixel difference to the live renderer.
+
+## Required visual checks
+
+For every UI or theme change, render the full gallery with `--strict` and
+inspect **every theme** in the full window, floating drawer and four docked
+views. Compare to the previous build at normal size and enlarged. Check that
+the drawer opens inward from each edge, the side rails keep their counts
+upright, and no artwork competes with the title, count, gear or chevron.
+Look for gaps, doubled borders, clipped text and poor contrast in both the
+light and dark themes. A passing render alone is not a visual review.

@@ -198,7 +198,7 @@ function P.panel(db, refresh, open)
     end
     local opts = {
         id="SwicPreflight", title="Preflight - Always ready", brand="P R E F L I G H T", background=media.."Horizon",
-        drawerBackground=media.."DrawerHorizon",
+        drawerBackground=media.."DrawerHorizon", sideDrawers=true,
         icon=media.."Compass", minimapTip="Left-click: checklist. Right-click: settings.",
         closeTip="Close until the next departure. Open again with /pflight.",
         tabs={"Checklist","Settings","Pack list"}, translate=L,
@@ -259,6 +259,7 @@ function P.panel(db, refresh, open)
 
     draw = function(shrinking)
         local transition = f:Restore()
+        if transition and f.bar.side then shrinking = false end
         local compact = drawer and tab == 1
         if tab==1 then
             for _,row in ipairs(model[1]) do
@@ -317,6 +318,7 @@ function P.panel(db, refresh, open)
             elseif index~=1 then from=0 end
         end
         local interrupted = f:Restore()
+        if interrupted and f.bar.side and interrupted.from==0 then from=interrupted end
         from = from or interrupted
         f:ResetSearch()
         automatic = auto

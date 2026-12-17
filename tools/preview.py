@@ -17,7 +17,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = Path(os.environ.get("SWICUI_DIR", ROOT.parent / "SwicUI")).resolve()
 LAYERS = {"BACKGROUND": 0, "BORDER": 1, "ARTWORK": 2, "OVERLAY": 3}
-VIEWS = ("drawer", "bar", "window", "settings", "pack", "selector")
+DOCKS = ("top", "bottom", "left", "right")
+VIEWS = ("drawer", "bar", "window", "settings", "pack", "selector", *DOCKS)
 
 
 MANIFEST = json.loads(Path(__file__).with_name("preview-items.json").read_text(encoding="utf-8"))
@@ -116,7 +117,7 @@ def bounds(frame, zoom):
             round(frame.GetRight(frame) * zoom), -round(frame.GetBottom(frame) * zoom))
 
 
-def render(frames, zoom, warnings):
+def render(frames, zoom, warnings, view=None):
     visible = []
     for index, frame in frames.items():
         if frame.layer == "HIGHLIGHT" or not frame.IsVisible(frame):
@@ -139,6 +140,14 @@ def render(frames, zoom, warnings):
         size = width, height
         pixels = label(frame, size, zoom, alpha, warnings) if is_text else texture(frame, size, alpha)
         clipped = pixels.crop((left - x, top - y, right - x, bottom - y))
+        if view in DOCKS:
+            # Font boxes extend beyond the bar. Only painted pixels should
+            # determine the margin when the bar touches a screen edge.
+            box = clipped.getbbox()
+            if not box:
+                continue
+            left, top = left + box[0], top + box[1]
+            clipped = clipped.crop(box)
         # Textures and font strings share their owning frame's drawing level.
         level = frame.level if frame.kind == "EditBox" else frame.parent.level
         priority = (level, LAYERS[frame.layer or "OVERLAY"], frame.order or 0, index)
@@ -150,6 +159,10 @@ def render(frames, zoom, warnings):
     x1 = max(x + pixels.width for _, x, _, pixels in visible) + margin
     y1 = max(y + pixels.height for _, _, y, pixels in visible) + margin
     canvas = Image.new("RGBA", (x1 - x0, y1 - y0), "#263141")
+    # Move the docked edge's margin to the opposite side, keeping the same
+    # canvas size for each pair. Render the actual frame positions unchanged.
+    x0 += {"left": margin, "right": -margin}.get(view, 0)
+    y0 += {"top": margin, "bottom": -margin}.get(view, 0)
     for _, x, y, pixels in sorted(visible):
         canvas.alpha_composite(pixels, (x - x0, y - y0))
     return canvas.convert("RGB")
@@ -185,7 +198,7 @@ def main():
         for view in args.view or VIEWS:
             frames = scene(theme.id, view, args.zoom, args.locale)
             path = args.output / f"{index:02d}-{slug}-{view}.png"
-            render(frames, args.zoom, warnings).save(path)
+            render(frames, args.zoom, warnings, view).save(path)
             print(path)
     for warning in sorted(warnings):
         print(f"Text exceeds available width: {warning}", file=sys.stderr)

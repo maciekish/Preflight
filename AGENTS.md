@@ -33,9 +33,12 @@ Keep unreleased work local until publication is approved.
    Keep CI pinned to a tested SwicUI release. Do not bypass failing gates.
 4. Exercise all nine classes, profession boundaries and explicit opt-outs,
    pet food, active quests, pack overrides, unknown items, combat recovery,
-   rest transitions and one-shot completion. For UI work compare screenshots,
-   test both layouts at several scales, long lists, bottom docking, edits,
-   language switches and reopening mid-animation. Get an independent review.
+   rest transitions and one-shot completion. For any UI or theme change,
+   follow [the preview guide](docs/preview.md): render with `--strict` and
+   visually compare every theme in the full window, floating drawer and
+   docked top, bottom, left and right views. Test both layouts at several
+   scales, long lists, edits, language switches and reopening mid-animation.
+   Get an independent review.
    Report simulated tests separately from real Forever checks.
 
 ## Releases and installation

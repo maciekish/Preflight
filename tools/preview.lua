@@ -80,17 +80,41 @@ local function checkReference(model)
 end
 
 local locales = {PALADIN="plPL", PRIEST="frFR"}
+-- For each edge, the panel's outer side must meet the bar's inner side.
+local docks = {
+    top={"TOP",Frame.GetTop,Frame.GetBottom}, bottom={"BOTTOM",Frame.GetBottom,Frame.GetTop},
+    left={"LEFT",Frame.GetLeft,Frame.GetRight}, right={"RIGHT",Frame.GetRight,Frame.GetLeft},
+}
+local function checkDock(panel, dock)
+    local anchor, outer, inner = unpack(dock)
+    local bar = panel.bar
+    local edge = outer(UIParent)*UIParent:GetEffectiveScale()/bar:GetEffectiveScale()
+    assert(bar:IsVisible() and panel:IsVisible(), anchor.." drawer is hidden")
+    assert(math.abs(outer(bar)-edge) < .01, anchor.." bar is not flush with screen")
+    assert(math.abs(outer(panel)-inner(bar)) < .01, anchor.." drawer is detached")
+    if anchor=="LEFT" or anchor=="RIGHT" then
+        assert(bar:GetHeight() > bar:GetWidth(), anchor.." rail is not vertical")
+        local _, barY = bar:GetCenter()
+        local _, panelY = panel:GetCenter()
+        assert(math.abs(barY-panelY) < .01, anchor.." rail and drawer are not centered")
+    end
+end
+
 local function scene(theme, view, zoom, locale)
     wow.reset()
     Minimap:Hide()
     UIParent:SetScale(zoom*PixelUtil.GetPixelToUIUnitFactor()/.75)
     if locale=="auto" then locale = locales[theme] or "enUS" end
     P.setLanguage(locale)
-    local drawer = view=="drawer" or view=="bar"
+    local dock = docks[view]
+    local drawer = dock~=nil or view=="drawer" or view=="bar"
     local db = P.defaults({
         theme=theme, enabled={drawer=drawer}, hideReady=view~="window",
         pack={279950,4470,4471}, targets={p279950=2,p4470=3},
     })
+    if dock then
+        db.drawerDock, db.drawerAnchor, db.drawerX, db.drawerY = dock[1],dock[1],0,0
+    end
     local bags, panel = inventory(theme,db)
     local function update(tab)
         panel:Display(P.checklist(bags,db),tab)
@@ -99,11 +123,12 @@ local function scene(theme, view, zoom, locale)
     local model = P.checklist(bags,db)
     if theme=="default" then checkReference(model) end
     local tabs = {drawer=1, window=1, settings=2, selector=2, pack=3}
-    panel:Display(model,tabs[view])
+    panel:Display(model,dock and 1 or tabs[view])
     panel:Fire("OnUpdate",.4)
     for _,widget in ipairs(wow.frames) do
         if widget:GetParent()==panel.bar then widget:Fire("OnUpdate",.4) end
     end
+    if dock then checkDock(panel,dock) end
     if view=="selector" then
         wow.find(function(f) return f.section=="Theme" end):Click()
         panel.viewport:Fire("OnUpdate",.4)

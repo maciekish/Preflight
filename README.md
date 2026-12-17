@@ -48,7 +48,7 @@ Completed tasks get a green check over their game icon. Prefer the original symb
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.8.0 or newer for the task icon and snooze controls.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.9.0 or newer for themed snooze and item menus.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

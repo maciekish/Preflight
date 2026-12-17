@@ -115,7 +115,8 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         if row.threshold then
             f.inline:Begin(row,group)
         elseif row.key=="ignored" then
-            MenuUtil.CreateContextMenu(f,function(_,menu)
+            local contextMenu = f.ui.contextMenu or MenuUtil.CreateContextMenu
+            contextMenu(f,function(_,menu)
                 menu:CreateTitle(L("Ignored items"))
                 menu:SetScrollMode(300)
                 local ids = {}

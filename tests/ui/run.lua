@@ -1437,22 +1437,40 @@ local function snoozing(drawer)
     UnitOnTaxi=function() return false end
     C_Timer={After=function() end}
     local choices,owner,title,scroll
-    MenuUtil={CreateContextMenu=function(anchor,generate)
+    MenuUtil={}
+    function MenuUtil.TraverseMenu(root,visit)
+        for _,entry in ipairs(root.entries) do
+            visit(entry)
+            MenuUtil.TraverseMenu(entry,visit)
+        end
+    end
+    function MenuUtil.CreateContextMenu(anchor,generate)
         choices,owner,title,scroll={},anchor,nil,nil
+        local style=anchor.menuMixin
         local function menu(list)
-            local m={}
-            function m:CreateTitle(t) title=t end
+            local m={entries={}}
+            function m:AddInitializer(fn) self.paint=fn end
+            function m:CreateTitle(t)
+                title=t
+                self.entries[#self.entries+1]=menu({})
+            end
             function m:CreateButton(t,fn,data)
                 local choice={label=t,press=function() fn(data) end,children={}}
                 list[#list+1]=choice
-                return menu(choice.children)
+                local entry=menu(choice.children)
+                self.entries[#self.entries+1]=entry
+                return entry
             end
             function m:SetScrollMode(n) scroll=n end
             return m
         end
         local root=menu(choices)
         generate(anchor,root)
-    end}
+        if panel.ui.contextMenu then
+            assert(style and style.Generate and not anchor.menuMixin,"missing or leaked owner menu skin")
+            MenuUtil.TraverseMenu(root,function(entry) assert(entry.paint,"unskinned menu entry") end)
+        end
+    end
     db.enabled.hide=false
     local function choose(key)
         local b=assert(row(key).iconButton,"need dedicated icon")

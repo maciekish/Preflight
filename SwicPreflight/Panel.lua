@@ -158,7 +158,8 @@ function P.panel(db, refresh, open)
     local function iconClick(row,owner)
         if not row.key or (row.ok and not row.snooze and not row.kept) then return end
         if confirming then confirming = nil; draw() end
-        MenuUtil.CreateContextMenu(owner,function(_,menu)
+        local contextMenu = f.ui.contextMenu or MenuUtil.CreateContextMenu
+        contextMenu(owner,function(_,menu)
             menu:CreateTitle(L("Snooze")..": "..row.label)
             if not row.ok or row.snooze then options(menu,row) end
             if row.keepOptions then
@@ -174,7 +175,8 @@ function P.panel(db, refresh, open)
     end
     local function progressClick(owner)
         if not model.progressTip then return end
-        MenuUtil.CreateContextMenu(owner,function(_,menu)
+        local contextMenu = f.ui.contextMenu or MenuUtil.CreateContextMenu
+        contextMenu(owner,function(_,menu)
             menu:CreateTitle(L("Undo snooze"))
             menu:SetScrollMode(300)
             for _,row in ipairs(model[1]) do

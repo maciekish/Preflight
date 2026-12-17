@@ -116,6 +116,14 @@ local function scene(theme, view, zoom, locale)
         db.drawerDock, db.drawerAnchor, db.drawerX, db.drawerY = dock[1],dock[1],0,0
     end
     local bags, panel = inventory(theme,db)
+    C_AddOns = {GetAddOnMetadata=function(_,key)
+        if key=="Version" then
+            local file = assert(io.open(root.."/SwicPreflight/SwicPreflight.toc","r"))
+            local version = file:read("*a"):match("## Version: ([^\r\n]+)")
+            file:close()
+            return version
+        end
+    end}
     local function update(tab)
         panel:Display(P.checklist(bags,db),tab)
     end
@@ -125,12 +133,14 @@ local function scene(theme, view, zoom, locale)
     local tabs = {drawer=1, window=1, settings=2, selector=2, pack=3}
     panel:Display(model,dock and 1 or tabs[view])
     panel:Fire("OnUpdate",.4)
+    panel.settings.body:Fire("OnUpdate",.4)
     for _,widget in ipairs(wow.frames) do
         if widget:GetParent()==panel.bar then widget:Fire("OnUpdate",.4) end
     end
     if dock then checkDock(panel,dock) end
     if view=="selector" then
-        wow.find(function(f) return f.section=="Theme" end):Click()
+        panel = panel.settings
+        wow.find(function(f) return f.navKey=="Theme" end):Click()
         panel.viewport:Fire("OnUpdate",.4)
         local selected = wow.find(function(f) return f.data and f.data.theme and f.data.on end)
         local gap = panel.viewport:GetBottom()-selected:GetBottom()

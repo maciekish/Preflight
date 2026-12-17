@@ -83,7 +83,7 @@ assert(quote().disabled and not buy(stale) and not buy(quote()) and #purchases==
     "a redraw or a second pending click cannot buy the same unchanged stock")
 local ammo=row
 row={key="p3033",section="Pack",id=3033,on=true,goal=200}
-assert(quote().disabled,"a duplicate pack row cannot order the pending item again")
+assert(quote().disabled and quote().pending,"a duplicate pack row cannot order the pending item again")
 row=ammo
 clock=clock+2.9; assert(quote().disabled)
 clock=clock+0.2; assert(not quote().disabled,"allow explicit retry if the server never updated bags")
@@ -154,7 +154,7 @@ goods[17032][3]=20; goods[17032][4]=4; assert(not quote(),"not a supply")
 goods[17032][4]=15
 assert(buy(quote()) and #purchases==2 and purchases[2][1]==3 and purchases[2][2]==2)
 assert(quote().disabled)
-state.items[17032]={count=1}; assert(not quote().disabled,"bag update allows next purchase")
+state.items[17032]={count=1}; assert(not quote().disabled and not quote().pending,"bag update allows next purchase")
 state.items[17032]=nil; offer=quote()
 P.interaction={}; assert(not quote().disabled and not buy(offer),"same NPC, new session")
 assert(buy(quote()) and quote().disabled)

@@ -108,7 +108,8 @@ local function quote(row,db,s)
     if order and (GetTime() >= order.expires or order.count ~= best.count) then
         pending[best.id] = nil
     end
-    best.disabled = bundles == 0 or GetMoney() < best.price or pending[best.id] ~= nil
+    best.pending = pending[best.id] ~= nil
+    best.disabled = bundles == 0 or GetMoney() < best.price or best.pending
     best.key, best.held, best.goal = row.key,held,goal
     best.merchant = UnitGUID("npc")
     if (issecretvalue and issecretvalue(best.merchant)) or not best.merchant then return end

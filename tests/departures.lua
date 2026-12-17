@@ -1,0 +1,226 @@
+-- Simulate the actual event loop. The motion ticker must never scan the bags
+-- until it finds an approach; opening a taxi map cannot wait for a timer.
+local event, registered, queue, tick, settingsRefresh = nil, {}, {}, nil, nil
+local clock, scans, shown, alerts, ready = 0,0,false,0,false
+local faction, class, resting, combat, flying, dead, cold = "Horde","WARRIOR",true
+local x,y,z,map, speed = 1600,-4400,12,1,0
+local gossip = {}
+function UnitPosition() return x,y,z,map end
+function UnitFactionGroup() return faction end
+function UnitClass() return "",class end
+function IsResting() return resting end
+function UnitIsDeadOrGhost() return dead end
+function UnitOnTaxi() return flying end
+function GetUnitSpeed() return speed end
+function GetTime() return clock end
+function InCombatLockdown() return combat end
+function GetLocale() return "enUS" end
+C_GossipInfo={GetOptions=function() return gossip end}
+C_Timer={
+    After=function(_,fn) queue[#queue+1]=fn end,
+    NewTicker=function(seconds,fn)
+        assert(not tick and seconds>=.2 and seconds<=.55)
+        tick=fn
+        return {Cancel=function() tick=nil end}
+    end,
+}
+local function fire(e,arg)
+    assert(registered[e],"missing event "..e)
+    event(nil,e,arg)
+end
+local function flush()
+    local old=queue
+    clock=clock+1;queue={}
+    for _,fn in ipairs(old) do fn() end
+end
+local function expect(n,why)
+    assert(alerts==n,why..": expected "..n..", got "..alerts)
+end
+local function move(a,b,c)
+    x,y,z=a,b,c
+    clock=clock+.4
+    assert(tick,"not tracking movement")()
+end
+local function reset()
+    shown=false;clock=clock+70
+end
+local root = os.getenv("SWICUI_DIR") or "../SwicUI"
+local wow=dofile(root.."/tests/wow.lua")
+wow.loadAddon(root.."/SwicUI","SwicUI")
+function CreateFrame()
+    return {SetScript=function(_,_,fn) event=fn end,RegisterEvent=function(_,e) registered[e]=true end}
+end
+SlashCmdList={}
+local P=wow.loadAddon("SwicPreflight","SwicPreflight")
+local db=P.defaults({enabled={drawer=false}})
+SwicPreflightDB=db
+local item="Bring water"
+P.scan=function() scans=scans+1;return {pending=cold and {[1]=true} or {}} end
+P.checklist=function()
+    return {loading=cold,missing=ready and 0 or 1,{{key="test",value="1",tip=item,ok=ready}}}
+end
+P.panel=function(_,refresh)
+    settingsRefresh=refresh
+    return {IsShown=function() return shown end,Display=function(_,model,tab,auto)
+        if auto then
+            assert(not shown and tab==1 and not model.loading and model.missing==1)
+            alerts,shown=alerts+1,true
+        end
+    end}
+end
+fire("PLAYER_LOGIN");fire("PLAYER_ENTERING_WORLD");flush()
+fire("PLAYER_STARTED_MOVING");fire("PLAYER_STARTED_MOVING")
+for i=1,40 do move(1600-i,-4400,12) end
+assert(scans==0,"scans while merely moving")
+for i=1,22 do move(1560-4*i,-4400,12) end
+expect(1,"leaving Orgrimmar before Zzz goes away")
+shown=false
+resting=false;fire("PLAYER_UPDATE_RESTING");flush()
+expect(1,"duplicate when Zzz goes away")
+reset()
+for i=1,36 do move(1472+4*i,-4400,12) end
+expect(1,"running into town")
+resting=true;fire("PLAYER_UPDATE_RESTING");flush()
+db.enabled.cityExit=false
+for i=1,36 do move(1616-4*i,-4400,12) end
+expect(1,"disabled city exit")
+db.enabled.exit=false
+fire("PLAYER_STOPPED_MOVING");assert(not tick)
+x,y,z=1678,-4362,11
+fire("PLAYER_STARTED_MOVING")
+for i=1,12 do move(1678,-4362+4*i,11) end
+expect(1,"below tower")
+for i=1,12 do move(1678,-4316,11+4*i) end
+expect(2,"flight tower")
+shown=false
+gossip={{icon=132057}};fire("GOSSIP_SHOW");fire("GOSSIP_CLOSED")
+fire("TAXIMAP_OPENED")
+expect(2,"same reminder at dialogue and map")
+fire("TAXIMAP_CLOSED")
+clock=clock+70;move(1678,-4316,61)
+expect(2,"staying next to a flight master")
+move(1678,-4316,61)
+fire("PLAYER_STOPPED_MOVING")
+x=nil
+gossip={{icon=12}};fire("GOSSIP_SHOW")
+expect(2,"unrelated NPC")
+gossip={{icon=132057}};fire("GOSSIP_SHOW")
+expect(3,"flight dialogue without coordinates")
+fire("GOSSIP_CLOSED");shown=false
+item="New shortage"
+fire("TAXIMAP_OPENED")
+expect(4,"immediate click with different shortage")
+fire("TAXIMAP_CLOSED");reset()
+db.enabled.flightMaster=false
+fire("GOSSIP_SHOW");fire("TAXIMAP_OPENED")
+fire("PLAYER_STARTED_MOVING");assert(not tick,"both proximity settings off")
+expect(4,"disabled flight master")
+db.enabled.flightMaster=true
+cold=true;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
+cold=false;fire("GET_ITEM_INFO_RECEIVED",1);flush()
+expect(4,"no delayed popup after closing")
+ready=true;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
+expect(4,"ready")
+ready=false;combat=true;fire("TAXIMAP_OPENED")
+combat=false;flying=true;fire("PLAYER_REGEN_ENABLED");flush()
+expect(4,"too late during flight")
+fire("TAXIMAP_CLOSED")
+x,y,z=1678,-4316,61
+fire("PLAYER_CONTROL_LOST");flying=false;fire("PLAYER_CONTROL_GAINED")
+fire("PLAYER_STARTED_MOVING");move(1678,-4317,61)
+expect(4,"landing is not departing")
+fire("PLAYER_LEAVING_WORLD");assert(not tick)
+speed=7;fire("PLAYER_ENTERING_WORLD");flush()
+move(1678,-4316,61)
+expect(4,"reload next to the tower")
+move(1678,-4350,61);move(1678,-4370,61)
+combat=true;move(1678,-4336,61)
+move(1678,-4350,61);move(1678,-4370,61)
+combat=false;fire("PLAYER_REGEN_ENABLED");flush()
+expect(4,"combat ended away from flight master")
+cold=true;move(1678,-4336,61)
+cold=false;fire("GET_ITEM_INFO_RECEIVED",1);flush()
+expect(5,"cold cache resolved before boarding")
+reset();fire("PLAYER_STOPPED_MOVING")
+db.enabled.cityExit=true
+local function walk(side,m,a,b,c,dx,dy,n)
+    faction,map,x,y,z=side,m,a,b,c
+    fire("PLAYER_STARTED_MOVING")
+    for i=1,n do move(a+i*dx,b+i*dy,c) end
+    fire("PLAYER_STOPPED_MOVING")
+end
+walk("Alliance",1,1678,-4370,61,0,4,13)
+expect(5,"opposite faction")
+walk("Horde",0,1678,-4370,61,0,4,13)
+expect(5,"wrong world")
+walk("Alliance",0,-8850,650,96,-4,-4,20)
+expect(6,"Stormwind bridge while Zzz reminder off")
+reset();walk("Alliance",0,-4900,-974,500,-3,3,20)
+expect(7,"Ironforge")
+reset();walk("Horde",1,-1225,110,130,-3,3,21)
+expect(8,"Thunder Bluff southwest lift")
+reset();walk("Alliance",1,9947,2550,1319,0,4,19)
+expect(9,"Darnassus portal")
+reset();walk("Horde",0,1600,240,-62,4,0,22)
+expect(10,"Undercity from below")
+reset();walk("Horde",1,1722,-3962,18,-2,4,22)
+expect(11,"Orgrimmar west gate")
+reset();walk("Horde",1,1674,-3912,18,-2,-4,22)
+expect(11,"arriving through the west gate")
+reset();walk("Alliance",1,9950,2100,1320,0,-4,24)
+expect(12,"Darnassus land gate")
+reset();walk("Alliance",1,7794,-2453,489,0,4,12)
+expect(12,"druid-only route")
+class="DRUID";walk("Alliance",1,7794,-2453,489,0,4,12)
+expect(13,"Nighthaven as a druid")
+reset();walk("Horde",1,-895,-3829,11,0,4,13)
+expect(14,"neutral flight point")
+print("PASS: early departures, both factions, six capitals, flights and duplicate suppression")
+
+-- A taxi interaction is part of the same approach until the player leaves.
+reset(); faction,map,x,y,z="Horde",1,1678,-4316,61
+fire("PLAYER_CONTROL_GAINED"); fire("TAXIMAP_OPENED")
+local first=alerts
+shown=false; fire("TAXIMAP_CLOSED"); clock=clock+70
+fire("TAXIMAP_OPENED"); expect(first,"taxi map reopened after a minute within radius")
+item="Another shortage"; fire("TAXIMAP_OPENED"); expect(first+1,"new shortage at same flight master")
+shown=false; ready=true; fire("TAXIMAP_OPENED"); ready=false
+fire("TAXIMAP_OPENED"); expect(first+2,"shortage returned after a ready state")
+shown=false; fire("TAXIMAP_CLOSED"); speed=7; fire("PLAYER_STARTED_MOVING")
+move(1678,-4370,61); clock=clock+70; move(1678,-4336,61)
+expect(first+3,"return after leaving flight radius")
+
+-- Enabling either proximity setting while already moving restarts the ticker.
+shown=false; db.enabled.flightMaster=false; db.enabled.cityExit=false
+settingsRefresh("flightMaster"); assert(not tick,"disabled tracking must stop")
+db.enabled.cityExit=true; settingsRefresh("cityExit")
+assert(tick,"enabling city exit while moving must start tracking")
+fire("PLAYER_STOPPED_MOVING"); db.enabled.cityExit=false; db.enabled.flightMaster=true
+settingsRefresh("flightMaster"); assert(tick,"enabling flight master while moving must start tracking")
+fire("PLAYER_STOPPED_MOVING"); speed=0
+
+-- Test geometry in isolation; each trajectory begins with a reset baseline.
+local function trajectory(points)
+    local enabled={flightMaster=false,cityExit=true}
+    faction,map,z="Horde",1,12
+    x,y=points[1][1],points[1][2]; P.approach(enabled,true)
+    local hits=0
+    for i=2,#points do
+        x,y=points[i][1],points[i][2]
+        local _,entered=P.approach(enabled)
+        if entered then hits=hits+1 end
+    end
+    return hits
+end
+assert(trajectory({{1510,-4370},{1506,-4370},{1502,-4370},{1498,-4370},{1494,-4370},{1490,-4370}})==0,"parallel traffic outside exit path")
+assert(trajectory({{1510,-4450},{1509,-4430},{1508,-4410},{1507,-4400}})==0,"side entry is not an exit")
+assert(trajectory({{1510,-4405},{1509,-4405},{1510,-4405},{1509,-4405},{1510,-4405}})==0,"jitter is not an exit")
+assert(trajectory({{1490,-4405},{1494,-4405},{1498,-4405},{1502,-4405},{1506,-4405}})==0,"reverse is not an exit")
+assert(trajectory({{1510,-4405},{1506,-4405},{1502,-4405},{1498,-4405},{1494,-4405},{1490,-4405}})==1,"sustained outbound movement triggers once")
+
+-- Instance IDs are not overworld map IDs; world PvP leaves faction/position usable.
+local enabled={flightMaster=true,cityExit=true}
+faction,map,x,y,z="Horde",30,1678,-4316,61
+assert(P.approach(enabled,true)==nil,"instance map ignored")
+map=1; assert(P.approach(enabled,true)=="flightMaster","overworld detection does not depend on PvP state")
+print("PASS: approach geometry, rearming and movement-setting regressions")

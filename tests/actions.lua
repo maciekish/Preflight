@@ -12,6 +12,8 @@ function GetRepairAllCost() return price,possible end
 function InCombatLockdown() return false end
 C_CurrencyInfo={}
 function C_CurrencyInfo.GetCoinTextureString(n) return n.."c" end
+local clock=0
+function GetTime() return clock end
 local repairs,orders=0,0
 function RepairAllItems(guild)
     assert(guild==false); repairs=repairs+1
@@ -32,7 +34,9 @@ end
 assert(not button({on=false}))
 local a=button(gear)
 assert(a.icon=="repair" and a.tip:find("123c"))
-price=130;assert(not P.execute(gear,db,a))
+assert(P.priceText({action=a})=="123c")
+assert(not P.priceText(nil) and not P.priceText({}))
+price=130;assert(not P.priceText({action=a}) and not P.execute(gear,db,a))
 a=button(gear);money=110;assert(not P.execute(gear,db,a) and button(gear).disabled)
 money=200;repairing=true;assert(button(gear).disabled)
 repairing=false;possible=false;assert(button(gear).disabled)
@@ -40,20 +44,49 @@ possible=true;a=button(gear)
 P.interaction={};assert(not P.execute(gear,db,a))
 a=button(gear);assert(P.execute(gear,db,a) and repairs==1)
 assert(not P.execute(gear,db,a) and repairs==1)
-local junk={key="junk",on=true}
-assert(P.execute(junk,db,button(junk)))
+a=button(gear); assert(a.disabled and a.pending and not P.priceText({action=a}),"pending repair is not a new quote")
+clock=clock+3; a=button(gear); assert(not a.pending and P.priceText({action=a})=="130c")
+local junk={key="junk",on=true,townItems={[10]=2},saleTotal=349}
+a=button(junk); assert(P.priceText({action=a})=="349c")
+assert(P.execute(junk,db,a))
+a=button(junk); assert(a.disabled and a.pending and not P.priceText({action=a}) and not a.tip:find("349c"))
+junk.townItems={[10]=1}; junk.saleTotal=100
+a=button(junk); assert(a.pending and not P.priceText({action=a}))
+clock=clock+3
+a=button(junk); assert(not a.pending and P.priceText({action=a})=="100c")
+junk.townItems[11]=1
+assert(P.execute(junk,db,a))
+junk.townItems={[10]=1}
+a=button(junk)
+assert(a.pending and a.disabled and not P.execute(junk,db,a),"partial bag update must not resell")
+junk.townItems={[12]=2}
+a=button(junk);assert(not a.pending and P.priceText({action=a})=="100c")
 local ammo={key="ammo",on=true}
 offer={amount=200,price=150,name="Shot",upgrade=true}
 a=button(ammo)
 assert(a.tip:find("200 × Shot") and a.tip:find("150c") and a.tip:find("! Better ammo available"))
+assert(P.priceText({action=a})=="150c")
+offer.pending=true; local waiting=button(ammo)
+assert(not P.priceText({action=waiting}) and not waiting.tip:find("150c"))
+offer.pending=false
 assert(P.execute(ammo,db,a) and orders==1)
 offer.disabled=true;offer.amount=0
 a=button(ammo)
 assert(a.disabled and a.tip:find("Target reached") and not P.execute(ammo,db,a))
+assert(not P.priceText({action=a}))
 P.merchantOpen=false
 offer=nil
 assert(button(ammo).disabled and button(gear).disabled)
 junk.saleTotal=349; junk.actionItems="2x Old Boot"
 local preview=button(junk)
 assert(preview.tip:find("349c") and preview.tip:find("2x Old Boot"))
+assert(P.priceText({action=preview})=="349c")
+P.interaction={}; assert(not P.priceText({action=a}))
+a={icon="buy",session=P.interaction,offer={amount=1,price=40,pending=true}}
+assert(not P.priceText({action=a}))
+a.offer.pending=false; a.offer.merchant="one"
+function UnitGUID() return "two" end
+assert(not P.priceText({action=a}),"merchant change invalidates old price")
+function UnitGUID() return "one" end
+assert(P.priceText({action=a})=="40c")
 print("PASS: repair prices, personal funds, changed interactions, upgrade tooltip, disabled offers")

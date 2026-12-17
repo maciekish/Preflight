@@ -2,8 +2,10 @@ local _, P = ...
 local L = P.L
 local events = CreateFrame("Frame")
 local panel, db, resting, pending, scheduled, waiting
-local lastWarning, warnedAt
+local lastWarning, warnedAt, approachWarning
+local nearby, talking, movement
 local inWorld = false
+local startMoving, stopMoving
 local talentEvents = {
     PLAYER_TALENT_UPDATE=true, ACTIVE_TALENT_GROUP_CHANGED=true, ACTIVE_COMBAT_CONFIG_CHANGED=true,
     TRAIT_CONFIG_UPDATED=true, TRAIT_CONFIG_LIST_UPDATED=true,
@@ -20,8 +22,9 @@ local function shouldRemind(model)
     if not pending or model.loading then return false end
     local direction = pending
     pending = nil
-    if model.missing == 0 then lastWarning = nil; return false end
-    local issues = {direction}
+    if model.missing == 0 then lastWarning,approachWarning = nil,nil; return false end
+    -- One departure may cross a gate, open a map and lose Zzz.
+    local issues = {direction=="enter" and "enter" or "exit"}
     for _, row in ipairs(model[1]) do
         if not row.ok and not row.unverified then
             issues[#issues+1] = row.key .. ":" .. row.value .. ":" .. row.tip
@@ -30,21 +33,37 @@ local function shouldRemind(model)
     if #issues == 1 then return false end
     table.sort(issues)
     local signature = table.concat(issues, ";")
+    if (direction=="flightMaster" or direction=="cityExit") and signature==approachWarning then return false end
+    if direction=="flightMaster" or direction=="cityExit" then approachWarning=signature end
     if signature == lastWarning and GetTime()-warnedAt < 60 then return false end
     lastWarning, warnedAt = signature, GetTime()
     return true
 end
 
 local function tracking()
-    return db.enabled.drawer ~= false or panel:IsShown()
+    return db.enabled.drawer ~= false or panel:IsShown() or (panel.settings and panel.settings:IsShown())
 end
 
-local function refresh()
-    if not inWorld or not panel or InCombatLockdown() then return end
-    if pending and (panel:IsShown() or pending ~= (IsResting() and "enter" or "exit")
-        or db.enabled[pending] == false or UnitIsDeadOrGhost("player") or UnitOnTaxi("player")) then
-        pending = nil
+local function stillRelevant()
+    if db.enabled[pending]==false or panel:IsShown() or UnitIsDeadOrGhost("player") or UnitOnTaxi("player") then
+        return false
     end
+    if pending=="flightMaster" then return talking or nearby==pending end
+    if pending=="cityExit" then return nearby==pending end
+    return pending==(IsResting() and "enter" or "exit")
+end
+
+local function refresh(key)
+    if inWorld and (key=="flightMaster" or key=="cityExit") then
+        if db.enabled.flightMaster==false and db.enabled.cityExit==false then
+            stopMoving()
+            nearby = nil
+        elseif GetUnitSpeed("player")>0 then
+            startMoving()
+        end
+    end
+    if not inWorld or not panel or InCombatLockdown() then return end
+    if pending and not stillRelevant() then pending = nil end
     local visible = tracking()
     if not visible and not pending then return end
     -- The bar and any reminder share one scan. Only an explicit tab opens it.
@@ -75,6 +94,48 @@ local function restChanged()
         pending = configured and direction or nil
     end
     schedule()
+end
+
+local function early(key)
+    if UnitPosition and not UnitPosition("player") then nearby,approachWarning=nil,nil end
+    if not panel:IsShown() and db.enabled[key]~=false and not UnitOnTaxi("player")
+        and not UnitIsDeadOrGhost("player") then
+        pending = key
+        refresh()
+    end
+end
+
+stopMoving = function()
+    if movement then movement:Cancel(); movement=nil end
+end
+
+local function sample()
+    if not inWorld or (db.enabled.flightMaster==false and db.enabled.cityExit==false) then
+        stopMoving()
+        nearby = nil
+        return
+    end
+    local key,entered = P.approach(db.enabled)
+    nearby = key
+    if not nearby and not talking then approachWarning=nil end
+    if entered then early(key) end
+end
+
+startMoving = function()
+    if movement or not UnitPosition or UnitOnTaxi("player") then return end
+    if db.enabled.flightMaster==false and db.enabled.cityExit==false then return end
+    sample()
+    movement = C_Timer.NewTicker(.4,sample)
+end
+
+local function baseline()
+    stopMoving()
+    nearby,talking = nil,nil
+    if pending=="cityExit" or pending=="flightMaster" then pending=nil end
+    if UnitPosition then
+        nearby = P.approach(db.enabled,true)
+        if GetUnitSpeed("player")>0 then startMoving() end
+    end
 end
 
 local function open(index)
@@ -108,7 +169,10 @@ for _, alias in ipairs({"/preflight", "/pf"}) do
 end
 SlashCmdList.SWICPREFLIGHT = function(text)
     local cmd = text:lower():match("^%s*(.-)%s*$")
-    if cmd == "reset" then panel:ResetPosition(); open(1)
+    if cmd == "reset" then
+        panel:ResetPosition()
+        if panel.settings then panel.settings:ResetPosition() end
+        open(1)
     elseif cmd == "pack" then open(3)
     elseif cmd == "checks" then open(2)
     else open() end
@@ -122,14 +186,47 @@ events:SetScript("OnEvent", function(_, event, arg)
         panel = P.panel(db, refresh, open)
     elseif event == "PLAYER_LEAVING_WORLD" then
         inWorld = false
+        stopMoving()
+        nearby,talking,pending = nil,nil,nil
+        approachWarning = nil
         P.merchantOpen, P.bankOpen, P.interaction = false, false, nil
     elseif event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
+        baseline()
         P.resetTalents()
         -- Establish a baseline at login; never infer an exit from a reload.
         if resting == nil then resting = false end
         restChanged()
     elseif not inWorld then
+        return
+    elseif event=="PLAYER_STARTED_MOVING" then
+        startMoving()
+    elseif event=="PLAYER_STOPPED_MOVING" then
+        if movement then sample(); stopMoving() end
+    elseif event=="PLAYER_CONTROL_LOST" then
+        stopMoving()
+        nearby,talking=nil,nil
+        if pending=="flightMaster" or pending=="cityExit" then pending=nil end
+    elseif event=="PLAYER_CONTROL_GAINED" then
+        baseline()
+    elseif event=="TAXIMAP_OPENED" then
+        talking="taxi"
+        early("flightMaster")
+    elseif event=="TAXIMAP_CLOSED" or (event=="GOSSIP_CLOSED" and talking=="gossip") then
+        talking=nil
+        if not nearby then approachWarning=nil end
+        if pending=="flightMaster" then pending=nil end
+    elseif event=="GOSSIP_SHOW" then
+        if db.enabled.flightMaster~=false then
+            for _,option in ipairs(C_GossipInfo.GetOptions() or {}) do
+                if option.icon==132057 then -- Interface/GossipFrame/TaxiGossipIcon
+                    talking="gossip"
+                    early("flightMaster")
+                    break
+                end
+            end
+        end
+    elseif event=="GOSSIP_CLOSED" then
         return
     elseif talentEvents[event] then
         P.resetTalents()
@@ -160,6 +257,8 @@ for _, event in ipairs({
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "PLAYER_MONEY",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
+    "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
+    "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "GOSSIP_SHOW", "GOSSIP_CLOSED",
     "PLAYER_UPDATE_RESTING", "PLAYER_REGEN_ENABLED", "PLAYER_EQUIPMENT_CHANGED",
     "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "UPDATE_INVENTORY_DURABILITY",
     "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "UNIT_PET", "PLAYER_LEVEL_UP", "PET_BAR_UPDATE",

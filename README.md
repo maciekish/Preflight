@@ -4,7 +4,7 @@
 
 Preflight gives you a chance to stock up before you leave town in World of Warcraft: Forever. You choose what to check, how much to carry and when to be reminded, separately for each character.
 
-By default, the checklist opens when you leave a resting area and only shows what still needs doing. If you’re ready, it stays closed. It waits until combat ends and won’t repeat the same reminder within a minute. Prefer to check for yourself? Turn off automatic reminders and type `/preflight` whenever you like.
+By default, the checklist opens as you approach a flight master, head out of a capital or leave a resting area. You can switch each reminder off separately. If you’re ready, it stays closed. It waits until combat ends and won’t repeat the same reminder within a minute. Prefer to check for yourself? Turn off automatic reminders and type `/preflight` whenever you like.
 
 ![Default drawer preview with five remaining checks](docs/default-drawer.png)
 
@@ -20,7 +20,7 @@ By default, the checklist opens when you leave a resting area and only shows wha
 
 ## While you’re in town
 
-Hover over a dim action button to see what to buy, bank or sell. At a vendor you can sell junk, repair gear and restock supplies. Preflight shows the price and picks the best ammo you can use from that vendor. An amber **!** in the purchase tooltip means it’s an upgrade. At the bank you can stash spare reagents.
+Hover over a dim action button to see what to buy, bank or sell. At a vendor you can sell junk, repair gear and restock supplies. The line below each action shows the total you’ll pay or receive. Preflight picks the best ammo you can use from that vendor. An amber **!** in the purchase tooltip means it’s an upgrade. At the bank you can stash spare reagents.
 
 Nothing is bought, sold, repaired or deposited without a click. Prefer a second click? Turn on **Settings → Town → Confirm actions**. Disenchanting is a reminder only.
 
@@ -28,11 +28,13 @@ Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge
 
 With dual talents, **Settings → Talent build** follows your active build or lets you prepare for another one without switching. Class supplies, pet food and water can have different targets for each build.
 
+The gear opens a separate window for settings and your pack list. Pick a category on the left or search across all settings. Theme names sit on a sample of their own header art.
+
 Completed tasks get a green check over their game icon. Prefer the original symbols? Turn off **Settings → Display → Task icons**. Click a reminder to change its setting. Drag the drawer to any edge. It opens down from the top, up from the bottom or inward from a slim side rail. You can also use a floating window, adjust the scale and hide the minimap button.
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.3) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.5.0 or newer for the four docking positions.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.4) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.6.0 or newer for the settings sidebar and theme previews.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

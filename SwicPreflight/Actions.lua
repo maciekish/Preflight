@@ -1,7 +1,38 @@
 local _, P = ...
 local L = P.L
+local pendingSale, pendingRepair
+local repairPrice
 
-local function repairPrice()
+local function salePending(row)
+    if not pendingSale or pendingSale.session ~= P.interaction or GetTime() >= pendingSale.expires then
+        pendingSale = nil
+        return false
+    end
+    -- Multiple stacks need not leave the bags in the same update.
+    for id in pairs(row.townItems or {}) do
+        if pendingSale.items[id] then return true end
+    end
+    pendingSale=nil
+    return false
+end
+
+function P.priceText(row)
+    local action = row and row.action
+    if not action or action.used or action.session ~= P.interaction then return end
+    local price
+    if action.icon == "sell" then
+        if not action.pending then price = action.price end
+    elseif action.icon == "repair" then
+        if not action.pending and action.price == repairPrice() then price = action.price end
+    elseif action.icon == "buy" and action.offer and not action.offer.pending and action.offer.amount > 0 then
+        local merchant = action.offer.merchant and UnitGUID("npc")
+        if not action.offer.merchant or ((not issecretvalue or not issecretvalue(merchant))
+            and merchant == action.offer.merchant) then price = action.offer.price end
+    end
+    if price and price > 0 then return C_CurrencyInfo.GetCoinTextureString(price) end
+end
+
+repairPrice = function()
     if not P.merchantOpen or InCombatLockdown() or not MerchantFrame or not MerchantFrame:IsShown()
         or MerchantFrame.selectedTab~=1 or P.bankOpen or SpellIsTargeting()
         or not C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Merchant)
@@ -18,20 +49,24 @@ function P.action(row, db)
         local sell = row.key=="junk"
         local title = L(sell and "Sell junk" or "Stash reagents")
         local items = row.actionItems or row.tip
-        if sell and row.saleTotal then title=title.."  "..C_CurrencyInfo.GetCoinTextureString(row.saleTotal) end
-        return {icon=sell and "sell" or "stash",disabled=not P.townAction(row,db),
+        local pending = sell and salePending(row)
+        if sell and row.saleTotal and not pending then title=title.."  "..C_CurrencyInfo.GetCoinTextureString(row.saleTotal) end
+        return {icon=sell and "sell" or "stash",price=sell and row.saleTotal or nil,
+            pending=pending,disabled=pending or not P.townAction(row,db),
             tip=title.."\n"..(row.ok and L("Clear") or items or L("Action unavailable"))}
     end
     if row.key=="repair" then
         local price=repairPrice()
+        if pendingRepair and (pendingRepair.session ~= P.interaction or pendingRepair.price ~= price
+            or GetTime() >= pendingRepair.expires) then pendingRepair=nil end
         local tip=L("Repair all")
-        if price then tip=tip.."  "..C_CurrencyInfo.GetCoinTextureString(price) end
-        return {icon="repair",price=price,disabled=row.ok or not price or GetMoney()<price,tip=tip}
+        if price and not pendingRepair then tip=tip.."  "..C_CurrencyInfo.GetCoinTextureString(price) end
+        return {icon="repair",price=price,pending=pendingRepair ~= nil,disabled=pendingRepair~=nil or row.ok or not price or GetMoney()<price,tip=tip}
     end
     local offer=P.restock(row,db)
     if offer then
-        local tip=offer.amount==0 and L("Target reached") or
-            L("Buy %d × %s",offer.amount,offer.name).."  "..C_CurrencyInfo.GetCoinTextureString(offer.price)
+        local tip=offer.amount==0 and L("Target reached") or L("Buy %d × %s",offer.amount,offer.name)
+        if offer.amount>0 and not offer.pending then tip=tip.."  "..C_CurrencyInfo.GetCoinTextureString(offer.price) end
         if offer.upgrade then
             tip=tip.."\n|cffffbc56! "..L("Better ammo available: %s",offer.name).."|r"
         end
@@ -48,14 +83,20 @@ function P.action(row, db)
 end
 
 function P.execute(row,db,action)
-    if action.disabled or action.used or action.session~=P.interaction then return false end
+    if action.disabled or action.pending or action.used or action.session~=P.interaction then return false end
     action.used=true
     if action.offer then return P.buySupply(row,db,action.offer) end
     if action.icon=="repair" then
         if not row.on or row.ok or db.enabled.repair==false or repairPrice()~=action.price
             or GetMoney()<action.price then return false end
         -- Never draw from guild funds.
-        return pcall(RepairAllItems,false)
+        local sent = pcall(RepairAllItems,false)
+        if sent then pendingRepair={price=action.price,session=P.interaction,expires=GetTime()+3} end
+        return sent
     end
-    return P.runTownAction(row,db)
+    local sent = P.runTownAction(row,db)
+    if sent and action.icon == "sell" and row.townItems then
+        pendingSale = {items=row.townItems,session=P.interaction,expires=GetTime()+3}
+    end
+    return sent
 end

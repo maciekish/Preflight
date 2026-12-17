@@ -11,8 +11,6 @@ Install **SwicUI 1.7.2 or later** and **SwicPreflight** as separate folders insi
 
 **Theme** shows each style’s header art, title color and typeface. Selecting one changes both windows immediately. Choose **Default** for the original sky, **Match my class** for automatic class colors or any of the 14 alternatives, including **Parchment** for a light background. Your theme never changes which supplies are checked.
 
-**Settings → Display → Vector artwork** tries SVG borders on artistic themes. The count shows how many visible pieces the game accepted as SVG across the checklist and Settings. The rest use textures. This measures successful loads, not sharpness. Turn it off to restore all texture borders immediately.
-
 **Settings → Sound** lets you preview three cabin chimes or select Off. Classic cabin is the default. Only an automatic reminder plays the chime. Manual opens and routine inventory changes stay quiet.
 
 **Settings → Display → Task icons** uses the game's own artwork. [See the icon key](task-icons.png). A green check marks completed tasks. Switch it off for the original exclamation points and checks.

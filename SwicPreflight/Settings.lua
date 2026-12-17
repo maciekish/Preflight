@@ -82,10 +82,6 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
     local function toggle(row)
         db.enabled[row.preference or row.key] = not row.on
         if row.key == "drawer" then host:SetDrawer(db.enabled.drawer) end
-        if row.key=="vectorArt" and host.SetVectorArtwork then
-            host:SetVectorArtwork(db.enabled.vectorArt)
-            f:SetVectorArtwork(db.enabled.vectorArt)
-        end
         if row.key == "minimap" then showMinimap(db.enabled.minimap) end
         clear()
         refresh(row.key)
@@ -147,23 +143,6 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
                 muted=not row.on, wide=true}
         end
         local sub = row.detail or (row.setting and row.label) or (row.id and row.tip)
-        if row.key=="vectorArt" then
-            sub=L("Textures")
-            if row.on then
-                if not host.VectorStatus then
-                    sub=L("Using texture fallback")
-                elseif not host.theme.artistic then
-                    sub=L("Select an artistic theme")
-                else
-                    local svg,total=host:VectorStatus()
-                    local settingsSVG,settingsTotal=f:VectorStatus()
-                    svg,total=svg+settingsSVG,total+settingsTotal
-                    if total==0 then sub=L("No visible border")
-                    elseif svg==total then sub=L("SVG: %d/%d",svg,total)
-                    else sub=L("SVG: %d/%d · Textures: %d",svg,total,total-svg) end
-                end
-            end
-        end
         local confirm = deleting ~= nil and deleting == row.id
         if row.section == "Pack" then
             sub = L("In bags: %d",row.carried) .. (row.on and "" or "  /  " .. L("Paused"))
@@ -179,7 +158,6 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
     db.settingsPosition = placement
     placement.enabled, placement.scalePercent, placement.theme = {drawer=false},db.scalePercent,db.theme
     local opts = {
-        vectorArt=db.enabled.vectorArt~=false,
         id="SwicPreflightSettings", title="Preflight - Always ready", brand="P R E F L I G H T",
         background=media.."Horizon", drawerBackground=media.."DrawerHorizon",
         tabs={"Checklist","Settings","Pack list"}, translate=L,

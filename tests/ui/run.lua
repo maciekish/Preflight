@@ -378,31 +378,6 @@ local function settings(drawer)
     row("space").remove:Click()
     assert(db.targets.space==nil and row("space").data.goal==14)
     bags.generalSlots=24; refresh()
-    nav("Display")
-    assert(row("vectorArt").data.on)
-    assert(row("vectorArt").detail:GetText()=="Select an artistic theme")
-    panel:SetTheme("DRUID:art")
-    panel.settings:SetTheme("DRUID:art")
-    nav("Display")
-    local _,a=panel:VectorStatus()
-    local _,b=panel.settings:VectorStatus()
-    local total=a+b
-    assert(total>0)
-    assert(row("vectorArt").detail:GetText()=="SVG: 0/"..total.." · Textures: "..total, row("vectorArt").detail:GetText().." expected "..total)
-    for _,view in ipairs({panel,panel.settings}) do
-        for part in pairs(view.ui.parts) do
-            part.SetSVG=function() return true end
-            part.ClearSVG=function() end
-        end
-    end
-    row("vectorArt"):Click()
-    assert(db.enabled.vectorArt==false and not panel.options.vectorArt and not panel.settings.options.vectorArt)
-    assert(row("vectorArt").detail:GetText()=="Textures")
-    row("vectorArt"):Click()
-    assert(db.enabled.vectorArt and panel.options.vectorArt and panel.settings.options.vectorArt)
-    assert(row("vectorArt").detail:GetText()=="SVG: "..total.."/"..total, row("vectorArt").detail:GetText())
-    panel:SetTheme("default")
-    panel.settings:SetTheme("default")
     panel.settings:Hide()
     assert(row("foodSlots").data.hint == "Merge stacks: save 2")
     fold("Tools"); absent("rod")
@@ -416,6 +391,27 @@ local function settings(drawer)
         close:Click()
     end
     assert(not panel:IsShown())
+end
+
+-- An existing character can still be running the older library after an
+-- update. Even a saved opt-in must not request client-rendered borders.
+local function textureBorders(drawer)
+    local frame = getmetatable(UIParent)
+    local load, clear, requests = frame.SetSVG, frame.ClearSVG, 0
+    frame.SetSVG = function() requests=requests+1; return true end
+    frame.ClearSVG = function() end
+    setup(drawer,false,{theme="DRUID:art", enabled={drawer=drawer,vectorArt=true}})
+    open(2)
+    nav("Theme")
+    nav("Display")
+    frame.SetSVG, frame.ClearSVG = load, clear
+    assert(requests==0,"Legacy preference requested SVG artwork")
+    absent("vectorArt")
+    assert(row("taskIcons").data.on and db.enabled.vectorArt==true)
+    for _,view in ipairs({panel,panel.settings}) do
+        assert(not view.options.vectorArt)
+        scoped(function(f) return f.texture==SwicUI.media.."Ornaments\\DRUID" end,view)
+    end
 end
 
 local function drawerEditing()
@@ -1282,6 +1278,7 @@ taskIcons()
 scrolling()
 scaling()
 for _,drawer in ipairs({false,true}) do
+    textureBorders(drawer)
     talentBuilds(drawer)
     scopedSettings(drawer)
     themes(drawer)

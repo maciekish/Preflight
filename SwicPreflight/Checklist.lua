@@ -109,7 +109,6 @@ function P.checklist(s, db)
     end
 
     add("Display", "drawer", L("Drawer layout"), L("Keep a compact bar on screen. Expand it to see remaining checks."), true)
-    add("Display", "vectorArt", L("Vector artwork"), L("Try SVG borders. Turn off to restore textures."),true)
     add("Display", "taskIcons", L("Task icons"), L("Show game icons with a green check when complete. Turn off for simple marks."), true)
     add("Display", "minimap", L("Minimap button"), L("Left-click: checklist. Right-click: settings."), true)
     add("Display", "exit", L("Show on leaving rest"), L("Open when the resting Zzz disappears. Waits for combat to end."), true)

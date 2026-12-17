@@ -104,7 +104,8 @@ local function scene(theme, view, zoom, locale)
     wow.reset()
     Minimap:Hide()
     UIParent:SetScale(zoom*PixelUtil.GetPixelToUIUnitFactor()/.75)
-    if locale=="auto" then locale = locales[theme] or "enUS" end
+    local base = theme:gsub(":art$","")
+    if locale=="auto" then locale = locales[base] or "enUS" end
     P.setLanguage(locale)
     local dock = docks[view]
     local drawer = dock~=nil or view=="drawer" or view=="bar"
@@ -115,7 +116,7 @@ local function scene(theme, view, zoom, locale)
     if dock then
         db.drawerDock, db.drawerAnchor, db.drawerX, db.drawerY = dock[1],dock[1],0,0
     end
-    local bags, panel = inventory(theme,db)
+    local bags, panel = inventory(base,db)
     C_AddOns = {GetAddOnMetadata=function(_,key)
         if key=="Version" then
             local file = assert(io.open(root.."/SwicPreflight/SwicPreflight.toc","r"))
@@ -150,4 +151,11 @@ local function scene(theme, view, zoom, locale)
     return wow.frames
 end
 
-return SwicUI.themes or {{id="default",name="Default"}}, scene
+local catalog = {}
+for _,theme in ipairs(SwicUI.themes) do catalog[#catalog+1]=theme end
+if SwicUI.variants then
+    for _,theme in ipairs(SwicUI.themes) do
+        catalog[#catalog+1]={id=SwicUI.variants[theme.id].id,name=theme.name.." Art"}
+    end
+end
+return catalog, scene

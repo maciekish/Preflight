@@ -145,8 +145,12 @@ def texture(frame, size, alpha):
     with texture_source(frame.texture) as source:
         if frame.uv is not None:
             u, v, top, bottom = (frame.uv[i] for i in range(1, 5))
-            source = source.crop((round(source.width * u), round(source.height * top),
-                                  round(source.width * v), round(source.height * bottom)))
+            source = source.crop((round(source.width * min(u, v)), round(source.height * min(top, bottom)),
+                                  round(source.width * max(u, v)), round(source.height * max(top, bottom))))
+            if u > v:
+                source = source.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if top > bottom:
+                source = source.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         layer = source.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
     if frame.vertex is not None:
         tint = Image.new("RGBA", size, rgba(frame.vertex, alpha))

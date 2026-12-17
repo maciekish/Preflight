@@ -33,7 +33,10 @@ function P.panel(db, refresh, open)
         for _,theme in ipairs(UI.themes) do
             if theme.id == class then classTheme = theme; break end
         end
-        if classTheme and db.classTheme then db.theme = classTheme.id end
+        if classTheme and db.classTheme then
+            local artistic = UI.variants and type(db.theme)=="string" and db.theme:match(":art$")
+            db.theme = (artistic and UI.variants[class] or classTheme).id
+        end
     end
     local model, drawer = nil, db.enabled.drawer ~= false
     local automatic, reveal, armed, confirming, reminderFolds

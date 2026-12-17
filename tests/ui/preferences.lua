@@ -50,7 +50,7 @@ open(2);nav("Theme")
 for i=1,4 do info:Click();assert(not db.pilot) end
 info:Click()
 local notice=assert(label("You are now a pilot!")):GetParent()
-assert(db.pilot and option("fms") and panel.theme.id=="default" and #UI.themes==15)
+assert(db.pilot and option("fms") and panel.theme.id=="default" and #UI.themes==(UI.variants and 16 or 15))
 notice:Fire("OnUpdate",2.4)
 assert(notice:GetAlpha()>0 and notice:GetAlpha()<1)
 notice:Fire("OnUpdate",.3)
@@ -66,6 +66,42 @@ for _,theme in ipairs(UI.themes) do
     assert(swatch.sample:IsShown() and swatch.name.font==theme.fonts.title)
     assert(swatch.sample:GetTexture()==(theme.drawerBackground or panel.options.drawerBackground))
     for i=1,3 do assert(swatch.name.textColor[i]==theme.colors.gold[i]) end
+end
+if UI.variants then
+    for _,theme in ipairs(UI.themes) do
+        local swatch=option(theme.id)
+        assert(swatch.clean:IsShown() and swatch.art:IsShown())
+        assert(swatch.art.name.font==UI.variants[theme.id].fonts.title)
+        assert(swatch.art.name:GetText()==swatch.name:GetText())
+    end
+    local swatch=option("parchment")
+    swatch.art:Click()
+    assert(db.theme=="parchment:art" and panel.theme.id=="parchment:art")
+    assert(option("parchment").art.selection:IsShown() and not option("parchment").selection:IsShown())
+    setup(db)
+    assert(panel.theme.id=="parchment:art" and option("parchment").art.selection:IsShown())
+    option("parchment").clean:Click()
+    assert(db.theme=="parchment" and option("parchment").selection:IsShown())
+    assert(not option("fms").art or not option("fms").art:IsShown())
+    local search=wow.find(function(o) return o.kind=="EditBox" and o:GetWidth()==420 end)
+    search:SetText("parchment")
+    assert(option("parchment").art:IsShown() and not option("citadel"))
+    search:SetText("")
+    UnitClass=function() return "Mage","MAGE" end
+    setup()
+    local class=wow.find(function(o) return o.data and o.data.classTheme end)
+    assert(class.art:IsShown())
+    class.art:Click()
+    assert(db.classTheme and db.theme=="MAGE:art")
+    setup(db)
+    assert(db.classTheme and panel.theme.id=="MAGE:art")
+    class=wow.find(function(o) return o.data and o.data.classTheme end)
+    class:Click()
+    assert(db.classTheme and db.theme=="MAGE")
+    local mage=wow.find(function(o) return o.data and o.data.theme and o.data.theme.id=="MAGE" and not o.data.classTheme end)
+    mage.art:Click()
+    assert(not db.classTheme and db.theme=="MAGE:art" and mage.art.selection:IsShown())
+    UnitClass=nil
 end
 option("parchment"):Click()
 assert(panel.theme.id=="parchment" and panel.settings.theme.id=="parchment")

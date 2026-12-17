@@ -8,7 +8,7 @@ By default, the checklist opens as you approach a flight master, head out of a c
 
 ![Default drawer preview with five remaining checks](docs/default-drawer.png)
 
-*Simulated preview. Choose from 15 looks under **Settings → Theme**, including your class, Alliance, Horde and a light parchment option. Changes appear immediately.*
+*Simulated preview. Compare 16 pairs under **Settings → Theme**, from your class and faction to Winter Veil. Pick the clean look on the left or the illustrated frame on the right. Changes appear immediately.*
 
 ## What it checks
 
@@ -34,7 +34,7 @@ Completed tasks get a green check over their game icon. Prefer the original symb
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.4) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.6.0 or newer for the settings sidebar and theme previews.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.5) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.0 or newer for paired previews and illustrated frames.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

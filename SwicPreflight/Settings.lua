@@ -32,26 +32,33 @@ end
 -- Keep the artwork catalog and its preview numbering stable. Sort only
 -- the picker, never the localized display strings or the shared registry.
 local function themeOptions(chosen, follow, classTheme)
-    local general, special = {}, {}
-    for _,theme in ipairs(UI.themes) do
-        local row = {theme=theme, label=L(theme.name), search=theme.name,
-            on=not (classTheme and follow) and chosen==theme.id}
-        if theme.id:match("^[A-Z]+$") or theme.id=="alliance" or theme.id=="horde" then
-            special[theme.id] = row
-        else
-            general[#general+1] = row
+    local sections = {}
+    local index = {}
+    for _,theme in ipairs(UI.themes) do index[theme.id] = theme end
+    local function section(name, ids)
+        local rows = {}
+        for _,id in ipairs(ids) do
+            local auto = id=="auto"
+            local theme = auto and classTheme or index[id]
+            if theme then
+                local variant = UI.variants and UI.variants[theme.id]
+                local match = auto == not not (classTheme and follow)
+                local variantOn = match and variant and chosen==variant.id
+                rows[#rows+1] = {theme=theme, variant=variant, variantOn=variantOn,
+                    label=L(auto and "Match my class" or theme.name),
+                    classTheme=auto or nil, search=theme.name.." "..L(theme.name),
+                    on=match and (chosen==theme.id or variantOn)}
+            end
+        end
+        if #rows>0 then
+            sections[#sections+1]={name=name,key="Theme:"..name,rows=rows}
         end
     end
-    general[#general+1] = special.alliance
-    general[#general+1] = special.horde
-    if classTheme then
-        general[#general+1] = {theme=classTheme, classTheme=true, label=L("Match my class"),
-            on=follow, search=L(classTheme.name)}
-    end
-    for _,token in ipairs({"DRUID","HUNTER","MAGE","PALADIN","PRIEST","ROGUE","SHAMAN","WARLOCK","WARRIOR"}) do
-        general[#general+1] = special[token]
-    end
-    return general
+    section("General",{"default","citadel","ember","parchment"})
+    section("Faction",{"alliance","horde"})
+    section("Class",{"auto","DRUID","HUNTER","MAGE","PALADIN","PRIEST","ROGUE","SHAMAN","WARLOCK","WARRIOR"})
+    section("Festive",{"winter"})
+    return sections
 end
 
 function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
@@ -77,7 +84,7 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         clear()
         refresh()
     end
-    local function click(row)
+    local function click(row,_,artistic)
         if row.talent then
             db.talentBuild = row.buildID
             clear()
@@ -85,8 +92,9 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         elseif row.theme then
             clear()
             db.classTheme = row.classTheme
-            host:SetTheme(row.theme.id)
-            f:SetTheme(row.theme.id)
+            local theme = artistic and row.variant or row.theme
+            host:SetTheme(theme.id)
+            f:SetTheme(theme.id)
         elseif row.language then
             db.language = row.code
             P.setLanguage(db.language)
@@ -100,7 +108,7 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             return {icon=row.on and "C" or "", name=row.setting, detail=row.detail,
                 value=row.value or "", wide=not row.value}
         elseif row.theme then
-            return {icon=row.on and "C" or "", value="", preview=row.theme,
+            return {icon=row.on and "C" or "", value="", preview=row.theme, variant=row.variant,
                 detail=row.classTheme and L(row.theme.name), wide=true}
         elseif row.language then
             return {icon=row.on and "C" or "0", value="", detail=row.code or P.locale,
@@ -205,9 +213,10 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             local themes = themeOptions(host.theme.id,db.classTheme,classTheme)
             if db.pilot and UI.instrumentTheme then
                 local theme = UI.instrumentTheme
-                themes[#themes+1] = {theme=theme,label=theme.name,on=host.theme.id==theme.id}
+                local general = themes[1].rows
+                general[#general+1] = {theme=theme,label=theme.name,on=host.theme.id==theme.id}
             end
-            groups[#groups+1] = {key="Theme",name="Theme",rows=themes,divider=true}
+            groups[#groups+1] = {key="Theme",name="Theme",children=themes,divider=true}
         end
         local languages = {{language=true, label=L("Automatic"), on=not db.language}}
         for _,lang in ipairs(P.languages) do
@@ -234,7 +243,7 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             menu[#menu+1] = {key="Pack",name="Pack list",divider=true}
             f:Navigation(menu,query=="" and selected or nil)
             if not pack and query=="" then
-                groups = {chosen}
+                groups = chosen.key=="Theme" and chosen.children or {chosen}
                 flat = not chosen.children
             end
         end

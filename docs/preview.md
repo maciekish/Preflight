@@ -13,11 +13,11 @@ with either addon. In game the addon uses the client's own item API.
 
 For a ready-made set, open the [Test and release workflow](https://github.com/maciekish/Preflight/actions/workflows/release.yml),
 select a successful run and download **theme-previews** under Artifacts (kept for 30 days).
-For CurseForge, use the numbered `*-drawer.png` files in order. Feature
-`01-default-drawer.png` first and label each caption as a simulated preview.
-Follow the 15 drawer shots with `14-alliance-bottom.png` (opens upward) and
-`11-mage-right.png` (slides left). Keep the original game capture under
-docs/listing as the content reference.
+For CurseForge curate ten images, not the entire catalog. Lead with
+`01-default-drawer.png`. Include the paired theme selector, a Settings view
+showing customization, one bottom and one side dock, and a mix of full and
+compact layouts. Identify simulations in the descriptions. Keep the original
+game capture under docs/listing as the content reference.
 The README's simulated preview comes from the same first PNG.
 
 Use Python 3.12 and the matching SwicUI checkout beside Preflight. If they
@@ -30,7 +30,8 @@ python3.12 -m venv .venv
 .venv/bin/python -B tools/preview.py --output /tmp/preflight-gallery --strict
 ```
 
-Each of the 15 themes generates ten PNGs (150 total): the floating drawer,
+Each of the 16 themes has clean and artistic versions (01–16 and 17–32).
+Each version generates ten PNGs (320 total): the floating drawer,
 collapsed bar, full window, settings, pack list, open theme selector and four
 docked drawers. File names use the catalog order, theme and view, for example
 `01-default-drawer.png` or `11-mage-left.png`. Use a fresh output folder when

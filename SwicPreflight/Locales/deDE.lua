@@ -1,5 +1,14 @@
 local _, P = ...
 P.translations.deDE = {
+    ["Snooze"] = "Zurückstellen",
+    ["10 minutes"] = "10 Minuten",
+    ["This trip"] = "Für diesen Ausflug",
+    ["Until logout"] = "Bis zum Ausloggen",
+    ["Undo snooze"] = "Zurückstellung aufheben",
+    ["Right-click to snooze this check."] = "Rechtsklick, um diesen Prüfpunkt zurückzustellen.",
+    ["Right-click to change or undo the snooze."] = "Rechtsklick, um die Zurückstellung zu ändern oder aufzuheben.",
+    ["Click to restore a snoozed check."] = "Klicken, um einen zurückgestellten Prüfpunkt wiederherzustellen.",
+    ["Snoozed: %s"] = "Zurückgestellt: %s",
     ["Conjure Water"] = "Wasser herbeizaubern",
     ["Conjure Food"] = "Essen herbeizaubern",
     ["Learn Conjure Water"] = "Wasser herbeizaubern lernen",

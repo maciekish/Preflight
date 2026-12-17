@@ -1,5 +1,14 @@
 local _, P = ...
 P.translations.plPL = {
+    ["Snooze"] = "Odłóż",
+    ["10 minutes"] = "10 minut",
+    ["This trip"] = "Na tę wyprawę",
+    ["Until logout"] = "Do wylogowania",
+    ["Undo snooze"] = "Cofnij odłożenie",
+    ["Right-click to snooze this check."] = "Kliknij prawym przyciskiem, aby odłożyć tę kontrolę.",
+    ["Right-click to change or undo the snooze."] = "Kliknij prawym przyciskiem, aby zmienić lub cofnąć odłożenie.",
+    ["Click to restore a snoozed check."] = "Kliknij, aby przywrócić odłożoną kontrolę.",
+    ["Snoozed: %s"] = "Odłożono: %s",
     ["Conjure Water"] = "Przywołaj wodę",
     ["Conjure Food"] = "Przywołaj jedzenie",
     ["Learn Conjure Water"] = "Naucz się przywoływać wodę",

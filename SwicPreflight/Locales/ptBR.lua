@@ -1,5 +1,14 @@
 local _, P = ...
 P.translations.ptBR = {
+    ["Snooze"] = "Adiar",
+    ["10 minutes"] = "10 minutos",
+    ["This trip"] = "Nesta viagem",
+    ["Until logout"] = "Até desconectar",
+    ["Undo snooze"] = "Cancelar adiamento",
+    ["Right-click to snooze this check."] = "Clique com o botão direito para adiar esta verificação.",
+    ["Right-click to change or undo the snooze."] = "Clique com o botão direito para alterar ou cancelar o adiamento.",
+    ["Click to restore a snoozed check."] = "Clique para restaurar uma verificação adiada.",
+    ["Snoozed: %s"] = "Adiada: %s",
     ["Conjure Water"] = "Conjurar Água",
     ["Conjure Food"] = "Conjurar Comida",
     ["Learn Conjure Water"] = "Aprenda Conjurar Água",

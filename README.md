@@ -6,6 +6,8 @@ Preflight gives you a chance to stock up before you leave town in World of Warcr
 
 By default, the checklist opens as you approach a flight master, head out of a capital or leave a resting area. You can switch each reminder off separately. If you’re ready, it stays closed. Automatic reminders wait until combat ends and won’t repeat within a minute. You can open the checklist yourself during combat. Prefer to check for yourself? Turn off automatic reminders and type `/preflight` whenever you like.
 
+Taking the junk with you? **Right-click the task icon on the left** to snooze it for 10 minutes, this trip or until logout. A gold tick counts toward readiness without changing your bags or targets. Click the drawer count or the status under the window title to undo.
+
 ![Default drawer preview with five remaining checks](docs/default-drawer.png)
 
 *Simulated preview. Compare 16 pairs under **Settings → Theme**, from your class and faction to Winter Veil. Pick the clean look on the left or the illustrated frame on the right. Changes appear immediately.*

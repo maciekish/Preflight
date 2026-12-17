@@ -24,6 +24,7 @@ Inventory.lua
 Vendors.lua
 Shopping.lua
 Updates.lua
+Snooze.lua
 Checklist.lua
 Town.lua
 Restock.lua

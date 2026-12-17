@@ -1,5 +1,14 @@
 local _, P = ...
 P.translations.ruRU = {
+    ["Snooze"] = "Отложить",
+    ["10 minutes"] = "10 минут",
+    ["This trip"] = "На эту вылазку",
+    ["Until logout"] = "До выхода из игры",
+    ["Undo snooze"] = "Отменить отсрочку",
+    ["Right-click to snooze this check."] = "Щёлкните правой кнопкой, чтобы отложить проверку.",
+    ["Right-click to change or undo the snooze."] = "Щёлкните правой кнопкой, чтобы изменить или отменить отсрочку.",
+    ["Click to restore a snoozed check."] = "Нажмите, чтобы восстановить отложенную проверку.",
+    ["Snoozed: %s"] = "Отложено: %s",
     ["Conjure Water"] = "Сотворение воды",
     ["Conjure Food"] = "Сотворение пищи",
     ["Learn Conjure Water"] = "Изучите «Сотворение воды»",

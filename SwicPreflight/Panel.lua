@@ -13,6 +13,10 @@ local taskIcons = {
     ammo="INV_Misc_Ammo_Arrow_01", wrongAmmo="INV_Misc_Ammo_Bullet_02",
     water="INV_Drink_07", Tools="INV_Misc_EngGizmos_15",
 }
+-- Keep manual completion distinct even on green and light themes.
+local snoozeTick = {1,.82,.27}
+local durations = {ten="10 minutes", trip="This trip", logout="Until logout"}
+
 local function taskPicture(row)
     local id = row.iconItem or row.id or (row.vendorItems and row.vendorItems[1])
     local file = id and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
@@ -112,9 +116,47 @@ function P.panel(db, refresh, open)
         confirming = nil
         settings:Update(model,nil,row)
     end
+    -- A menu can outlive a bag scan. Match the original task and talent
+    -- build, never the pooled button or whatever now occupies its slot.
+    local revision = 0
+    local function choose(data)
+        if data.revision~=revision then return end
+        local before = data.row
+        for _,row in ipairs(model[1]) do
+            if row.key==before.key and row.preference==before.preference and row.snooze==before.snooze
+                and row.iconItem==before.iconItem and (row.snooze or not row.ok) then
+                P.snooze(db,row,data.mode)
+                refresh()
+                return
+            end
+        end
+    end
+    local function iconClick(row,owner)
+        if not row.key or (row.ok and not row.snooze) then return end
+        if confirming then confirming = nil; draw() end
+        MenuUtil.CreateContextMenu(owner,function(_,menu)
+            menu:CreateTitle(L("Snooze")..": "..row.label)
+            for _,mode in ipairs({"ten","trip","logout"}) do
+                menu:CreateButton(L(durations[mode]),choose,{row=row,mode=mode,revision=revision})
+            end
+            if row.snooze then menu:CreateButton(L("Undo snooze"),choose,{row=row,revision=revision}) end
+        end)
+    end
+    local function progressClick(owner)
+        if not model.progressTip then return end
+        MenuUtil.CreateContextMenu(owner,function(_,menu)
+            menu:CreateTitle(L("Undo snooze"))
+            menu:SetScrollMode(300)
+            for _,row in ipairs(model[1]) do
+                if row.snooze then
+                    menu:CreateButton(row.label.." — "..L(durations[row.snooze]),choose,{row=row,revision=revision})
+                end
+            end
+        end)
+    end
     local function actionClick(row)
         local action = row.action
-        if not action then return end
+        if row.snooze or not action then return end
         if action.disabled or action.used or action.session~=P.interaction then return end
         if db.enabled.confirmActions and confirming~=row then
             confirming=row
@@ -139,6 +181,14 @@ function P.panel(db, refresh, open)
         end
     end
     local function describe(row)
+        local texture = db.enabled.taskIcons~=false and taskPicture(row) or nil
+        if row.snooze then
+            local duration = L(durations[row.snooze])
+            local ink = colors.night[1]>.5 and colors.gold or snoozeTick
+            return {texture=texture,complete=true,tickColor=snoozeTick,icon="C",color=ink,
+                iconTip=L("Right-click to change or undo the snooze."),
+                detail=f.theme.housing and duration or L("Snoozed: %s",duration),value=row.value}
+        end
         local sub = not row.ok and row.hint or (row.id and row.section ~= "Pack" and row.tip)
         local info, waypoint, disabled = P.shoppingTips(row,directionsReady)
         local action = row.action
@@ -154,7 +204,8 @@ function P.panel(db, refresh, open)
             end
         end
         return {infoTip=info, waypointTip=waypoint, waypointDisabled=disabled,
-            texture=db.enabled.taskIcons~=false and taskPicture(row) or nil, complete=row.ok,
+            texture=texture, complete=row.ok,
+            iconTip=row.key and not row.ok and L("Right-click to snooze this check.") or nil,
             actionIcon=icon, actionTip=row.conjure and L(row.ok and "Target reached" or "Click to conjure") or tip,
             actionTexture=row.conjure and C_Spell.GetSpellTexture(row.conjure),
             actionDisabled=inactive or (row.conjure and row.ok),
@@ -168,6 +219,7 @@ function P.panel(db, refresh, open)
         closeTip="Close until the next departure. Open again with /pflight.",
         standalone=true, tabs={"Checklist","Settings","Pack list"}, translate=L,
         open=open, click=click, describe=describe, waypoint=P.navigate, action=actionClick,
+        iconClick=iconClick, progressClick=progressClick,
         select=open, redraw=function() draw() end,
         hidden=function()
             automatic, armed, confirming = false,false,nil
@@ -199,7 +251,7 @@ function P.panel(db, refresh, open)
         local transition = f:Restore()
         if transition then changing = false end
         for _,row in ipairs(model[1]) do
-            if row~=confirming then
+            if not row.snooze and row~=confirming then
                 row.action=P.action(row,db)
                 if row.action then row.action.session=P.interaction end
             end
@@ -207,7 +259,9 @@ function P.panel(db, refresh, open)
         local completed
         if changing then
             completed = {}
-            for _,row in ipairs(model[1]) do completed[row.key]=row.ok end
+            for _,row in ipairs(model[1]) do
+                completed[row.key] = row.snooze and snoozeTick or row.ok
+            end
         end
         local groups = P.sections(model[1],false,missingOnly())
         local n = model.missing
@@ -232,6 +286,16 @@ function P.panel(db, refresh, open)
     function f:Display(newModel, index, auto)
         local previous = model
         model = newModel
+        local changed = statusChanged(previous)
+        if changed or not previous or previous.loading or model.loading or previous.buildID~=model.buildID then
+            revision = revision+1
+        end
+        for _,row in ipairs(model[1]) do
+            if row.snooze then
+                model.progressTip = L("Click to restore a snoozed check.")
+                break
+            end
+        end
         drawer = db.enabled.drawer~=false
         confirming = nil
         settings:Update(model,index)
@@ -255,7 +319,7 @@ function P.panel(db, refresh, open)
         elseif launch then
             self:Animate(P.takeoffCard,L("Cleared for takeoff"),2.65)
         else
-            draw(statusChanged(previous))
+            draw(changed)
         end
     end
     return f

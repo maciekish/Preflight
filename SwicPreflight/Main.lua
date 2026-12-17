@@ -24,6 +24,8 @@ end
 local function shouldRemind(model)
     -- Keep the pending crossing until all carried items are known.
     if not pending or model.loading then return false end
+    -- Don't consume the arrival before its trip snoozes have reset.
+    if pending=="enter" and P.returningFromTrip then return false end
     local direction = pending
     pending = nil
     if model.missing == 0 then lastWarning,approachWarning = nil,nil; return false end
@@ -70,7 +72,7 @@ local function refresh(key)
     if not inWorld or not panel then return end
     if pending and not stillRelevant() then pending = nil end
     local visible = tracking()
-    if not visible and not pending and not P.merchantOpen then
+    if not visible and not pending and not P.merchantOpen and not next(db.snoozes) then
         if hunter and UnitExists("pet") then waiting = P.scan(db.enabled.allConsumables,nil,db).pending end
         return
     end
@@ -86,7 +88,7 @@ local function refresh(key)
 end
 
 local function schedule()
-    if scheduled or not inWorld or not (pending or P.merchantOpen or tracking() or (hunter and UnitExists("pet"))) then return end
+    if scheduled or not inWorld or not (pending or P.merchantOpen or tracking() or next(db.snoozes) or (hunter and UnitExists("pet"))) then return end
     scheduled = true
     C_Timer.After(.25, function()
         scheduled = false
@@ -95,6 +97,7 @@ local function schedule()
 end
 
 local function restChanged()
+    P.snoozeRest()
     local now = not not IsResting()
     if resting ~= now then
         resting = now
@@ -188,6 +191,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
     if event == "PLAYER_LOGIN" then
         SwicPreflightDB = P.defaults(SwicPreflightDB or {})
         db = SwicPreflightDB
+        P.snoozeInit(db,refresh)
         hunter = select(2,UnitClass("player"))=="HUNTER"
         P.setLanguage(db.language)
         panel = P.panel(db, refresh, open)
@@ -200,6 +204,9 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         P.merchantOpen, P.bankOpen, P.interaction = false, false, nil
     elseif event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
+        -- PLAYER_LOGOUT also fires for /reload. Forever supplies
+        -- isInitialLogin and isReloadingUi here, before the first scan.
+        if arg and not message then P.clearSessionSnoozes() end
         P.updateSharing(db,true)
         baseline()
         P.resetTalents()
@@ -224,6 +231,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         if pending=="flightMaster" or pending=="cityExit" then pending=nil end
     elseif event=="PLAYER_CONTROL_GAINED" then
         baseline()
+        P.snoozeRest()
     elseif event=="TAXIMAP_OPENED" then
         talking="taxi"
         early("flightMaster")

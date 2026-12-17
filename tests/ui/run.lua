@@ -1330,6 +1330,117 @@ conjuring(true)
 minimap(true)
 minimap(false)
 packList()
+-- Drive the stock menu API without performing inventory actions.
+local function snoozing(drawer)
+    setup(drawer)
+    local oldMenu,oldTime,oldRest,oldTaxi,oldTimer=MenuUtil,time,IsResting,UnitOnTaxi,C_Timer
+    time=function() return 10000 end
+    IsResting=function() return true end
+    UnitOnTaxi=function() return false end
+    C_Timer={After=function() end}
+    local choices,owner,title,scroll
+    MenuUtil={CreateContextMenu=function(anchor,generate)
+        choices,owner,title,scroll={},anchor,nil,nil
+        local root={}
+        function root:CreateTitle(t) title=t end
+        function root:CreateButton(t,fn,data)
+            choices[#choices+1]={label=t,press=function() fn(data) end}
+        end
+        function root:SetScrollMode(n) scroll=n end
+        generate(anchor,root)
+    end}
+    db.enabled.hide=false
+    local function choose(key)
+        local b=assert(row(key).iconButton,"need dedicated icon")
+        assert(b:IsVisible() and b.tip:find("Right%-click"))
+        choices=nil
+        b:Click("RightButton")
+        assert(owner==b and choices and not panel.settings:IsShown())
+        assert(choices[1].label=="10 minutes" and choices[2].label=="This trip" and choices[3].label=="Until logout")
+    end
+    local first=assert(row("bank").iconButton,"missing menu target")
+    first:Click()
+    assert(panel.settings:IsShown() and row("bank").data.on)
+    panel.settings:Hide()
+    open(1); step(.4)
+    local before=P.checklist(bags,db)
+    choose("bank")
+    assert(#choices==3 and title:find("Bank reagents",1,true))
+    local stale=choices[2]
+    choices[1].press()
+    step(.4)
+    local after=P.checklist(bags,db)
+    assert(after.missing==before.missing-1 and after.total==before.total and db.enabled.bank~=false)
+    assert(bags.items[111].count==13 and db.snoozes.bank.mode=="ten")
+    stale.press();assert(db.snoozes.bank.mode=="ten","obsolete menu entry")
+    local counter=drawer and panel.bar.progressButton or panel.progressButton
+    assert(counter:IsVisible() and counter.tip)
+    if drawer then
+        absent("bank")
+        panel:Hide()
+        local bar=panel.bar
+        bar:Fire("OnDragStart"); bar:ClearAllPoints()
+        bar:SetPoint("RIGHT",UIParent,"RIGHT",0,0); bar:Fire("OnDragStop")
+        assert(counter:IsVisible() and bar.side and counter:GetWidth()==bar:GetWidth())
+        assert(counter:GetBottom()>bar:GetBottom() and counter:GetTop()<bar:GetTop())
+    else
+        local r=row("bank")
+        assert(r.tick:IsShown() and r.tick:GetTextColor()>.95 and r.detail:GetText()=="Snoozed: 10 minutes")
+        assert(not r.action:IsVisible() and not r.waypoint:IsVisible())
+        choose("bank");assert(choices[4].label=="Undo snooze")
+        choices[2].press();step(.4)
+        assert(row("bank").data.snooze=="trip")
+    end
+    counter:Click()
+    assert(owner==counter and title=="Undo snooze" and #choices==1 and choices[1].label:find("Bank reagents",1,true))
+    choices[1].press();step(.4)
+    assert(not counter:IsVisible() and not db.snoozes.bank and panel:IsShown()~=drawer)
+    open(1);step(.4)
+    db.enabled.taskIcons=false
+    refresh()
+    choose("water");choices[3].press();step(.4)
+    assert(db.snoozes.water.mode=="logout")
+    if not drawer then
+        assert(row("water").icon:GetText()=="C" and row("water").icon:GetTextColor()>.95)
+        choose("water");choices[4].press();step(.4)
+        assert(not db.snoozes.water)
+        choose("water");choices[3].press();step(.4)
+    end
+    bags.drinks=5;refresh();step(.4)
+    assert(not db.snoozes.water and not counter:IsVisible())
+    bags.drinks=0;refresh();step(.4)
+    choose("water")
+    local saved=choices[1]
+    bags.drinks=5;refresh();step(.4)
+    saved.press()
+    assert(not db.snoozes.water,"old menu cannot snooze a satisfied check")
+    bags.drinks=0;refresh();step(.4)
+    choose("water")
+    saved=choices[1]
+    bags.drinks=5;refresh();step(.4)
+    bags.drinks=0;refresh();step(.4)
+    saved.press()
+    assert(not db.snoozes.water,"old menu cannot snooze a new shortage")
+    choose("water");choices[2].press();step(.4)
+    choose("bank");choices[1].press();step(.4)
+    counter:Click()
+    assert(#choices==2 and scroll==300)
+    for _,choice in ipairs(choices) do
+        if choice.label:find("Bank reagents",1,true) then choice.press();break end
+    end
+    step(.4)
+    assert(db.snoozes.water and not db.snoozes.bank and counter:IsVisible())
+    if not drawer then
+        panel:SetTheme("parchment")
+        refresh()
+        local mark=row("water")
+        assert(mark.icon:GetTextColor()<.6 and mark.value:GetTextColor()<.6,"gold must contrast with light paper")
+    end
+    MenuUtil,time,IsResting,UnitOnTaxi,C_Timer=oldMenu,oldTime,oldRest,oldTaxi,oldTimer
+end
+snoozing(false)
+snoozing(true)
+
 settings(false)
 settings(true)
 drawerEditing()

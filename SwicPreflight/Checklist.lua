@@ -404,6 +404,7 @@ function P.checklist(s, db)
     if loading then
         todo[#todo+1] = {label=L("Checking inventory"), value=L("Loading"), tip=L("Waiting for item data.")}
     end
+    if P.snoozeApply then P.snoozeApply(db,todo,ready,checks,custom,loading,buildID) end
     local visible = {}
     for _, row in ipairs(todo) do visible[#visible+1] = row end
     for _, row in ipairs(ready) do visible[#visible+1] = row end

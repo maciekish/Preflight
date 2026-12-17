@@ -12,7 +12,7 @@ local flights = {
         {-3792,-783,9,"A"}, -- Menethil Harbor
         {-5422,-2930,347,"A"}, -- Thelsamar
         {479,1537,131,"H"}, -- The Sepulcher
-        {1569,268,-43,"H"}, -- Undercity
+        {1567,266,-43,"H"}, -- Undercity: Michael Garrett (63.25, 48.56), not the mount spawn
         {-10515,-1262,41,"A"}, -- Darkshire
         {0,-860,59,"H"}, -- Tarren Mill
         {-711,-515,26,"A"}, -- Southshore
@@ -107,12 +107,12 @@ local exits = {
 }
 local sides = {Horde="H", Alliance="A"}
 local lastX, lastY, lastMap, latched
-local candidate, startX, startY
+local candidate, startX, startY, quietDistance
 
 local function flightAt(x,y,z,map,side)
     for _,p in ipairs(flights[map]) do
-        if (p[4]==side or p[4]=="B") and math.abs(x-p[1])<42 and math.abs(z-p[3])<=16 then
-            local radius = latched==p and 41 or 26
+        if (p[4]==side or p[4]=="B") and math.abs(x-p[1])<42 and (not z or math.abs(z-p[3])<=16) then
+            local radius = latched==p and not quietDistance and 41 or (z and 26 or 14)
             if (x-p[1])^2+(y-p[2])^2<=radius^2 and (not p[5] or select(2,UnitClass("player"))=="DRUID") then
                 return p
             end
@@ -146,23 +146,57 @@ local function exitAt(x,y,z,map,side)
     candidate=nil
 end
 
+-- A missing world position should not disable approaches on the UC ramp.
+-- Convert only map 1458 using Forever UiMapAssignment 46768. If elevation
+-- is unknown, stay within a tighter radius and never infer a city exit.
+function P.travelPosition()
+    local x,y,z,map
+    if UnitPosition then x,y,z,map = UnitPosition("player") end
+    if x and y and z and map then return x,y,z,map end
+    if (not map or map==0) and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition
+        and C_Map.GetBestMapForUnit("player")==1458 then
+        local point = C_Map.GetPlayerMapPosition(1458,"player")
+        if point then
+            local h,v = point:GetXY()
+            if h and v then return 1877.945-v*640.104,873.193-h*959.375,nil,0 end
+        end
+    end
+    if z then return x,y,z,map end
+end
+
 -- Sample only while moving. A map transition, teleport, landing or reload
 -- establishes a baseline. Stopping at a flight master never rearms the alert.
 function P.approach(enabled, reset)
-    local x,y,z,map = UnitPosition("player")
+    local x,y,z,map = P.travelPosition()
     local side = sides[UnitFactionGroup("player")]
-    if not side or not flights[map] or not x or not y or not z
+    if not side or not flights[map] or not x or not y
         or UnitOnTaxi("player") or UnitIsDeadOrGhost("player") then
-        lastMap,latched,candidate = nil,nil,nil
+        lastMap,latched,candidate,quietDistance = nil,nil,nil,nil
         return
     end
     local dx,dy = x-(lastX or x),y-(lastY or y)
+    local previous = latched
     local baseline = reset or map~=lastMap or dx*dx+dy*dy>50^2
     lastX,lastY,lastMap = x,y,map
     if baseline then latched,candidate=nil,nil end
     local flight = enabled.flightMaster~=false and flightAt(x,y,z,map,side)
-    local place = flight or (not baseline and enabled.cityExit~=false and exitAt(x,y,z,map,side))
+    local place = flight or (z and not baseline and enabled.cityExit~=false and exitAt(x,y,z,map,side))
     local entered = place and place~=latched and not baseline
+    -- A baseline inside the radius suppresses only the arrival itself.
+    -- Require real inward travel before warning. Walking away, including
+    -- dismounting from a taxi, must never be interpreted as departing.
+    if not flight then
+        quietDistance = nil
+    elseif baseline then
+        quietDistance = math.sqrt((x-flight[1])^2+(y-flight[2])^2)
+    elseif quietDistance then
+        local distance = math.sqrt((x-flight[1])^2+(y-flight[2])^2)
+        quietDistance = math.max(quietDistance,distance)
+        local inward = math.max(3,math.min(6,quietDistance/2))
+        if distance<=13 and quietDistance-distance>=inward then
+            quietDistance,entered = nil,true
+        end
+    end
     latched = place
-    if place then return flight and "flightMaster" or "cityExit",entered end
+    if place then return flight and "flightMaster" or "cityExit",entered,place==previous end
 end

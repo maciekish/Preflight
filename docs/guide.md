@@ -14,7 +14,7 @@ Install **SwicUI 1.8.0 or later** and **SwicPreflight** as separate folders insi
 
 **Theme** shows each style’s header art, title color and typeface. Selecting one changes both windows immediately. Choose **Default** for the original sky, **Match my class** for automatic class colors or any of the 14 alternatives, including **Parchment** for a light background. Your theme never changes which supplies are checked.
 
-**Settings → Sound** lets you preview three cabin chimes or select Off. Classic cabin is the default. Only an automatic reminder plays the chime. Manual opens and routine inventory changes stay quiet.
+**Settings → Sound** lets you preview Classic cabin, Soft double, Hearth harp, Arcane crystal or Dwarven forge, or select Off. Classic cabin is the default and replaces the retired Short call. Only an automatic reminder plays the chime. Manual opens and routine inventory changes stay quiet.
 
 **Settings → Display → Task icons** uses the game's own artwork. [See the icon key](task-icons.png). A green check marks completed tasks. Switch it off for the original exclamation points and checks.
 
@@ -56,7 +56,7 @@ The nearest seller is measured in a straight line on the same continent. Stock, 
 
 ## What counts
 
-Three independent switches in **Settings → Display** are on by default. **Near flight masters** checks on approach and when you talk to a flight master or open the flight map. **Near city exits** checks as you move outward at mapped exits in Orgrimmar, Thunder Bluff, Undercity, Stormwind, Ironforge and Darnassus. These use world positions, not the resting indicator. **Show on leaving rest** covers inns and other exits when Zzz disappears.
+Three independent switches in **Settings → Display** are on by default. **Near flight masters** stays quiet when you land or log in nearby, but notices if you then walk closer. It checks on approach and when you talk to a flight master or open the flight map. **Near city exits** checks as you move outward at mapped exits in Orgrimmar, Thunder Bluff, Undercity, Stormwind, Ironforge and Darnassus. These use world positions, not the resting indicator. **Show on leaving rest** covers inns and other exits when Zzz disappears.
 
 Only missing tasks trigger a reminder. All clear means **no interruption**. Preflight stays quiet on flight paths, never interrupts solely because a pet's diet is unknown, skips duplicate reminders for a minute, and waits for carried item data. During combat you can open and use the checklist manually. Automatic reminders wait until combat ends and only appear if still relevant. When the last outstanding check clears on an open checklist, the takeoff animation plays once. An Alliance gryphon or Horde wyvern flies across the sky. The drawer folds back into its bar, or the floating window lifts away. Reopen at any time, even during takeoff. A new shortage re-arms the animation; opening an already completed list never triggers it. Settings and Pack list never auto-close. Disable **Auto-close when clear** to keep the finished list open. Showing reminders on arrival is opt-in.
 

@@ -225,3 +225,56 @@ faction,map,x,y,z="Horde",30,1678,-4316,61
 assert(P.approach(enabled,true)==nil,"instance map ignored")
 map=1; assert(P.approach(enabled,true)=="flightMaster","overworld detection does not depend on PvP state")
 print("PASS: approach geometry, rearming and movement-setting regressions")
+
+-- Michael Garrett stands at about 63.25,48.56 on the Undercity map.
+-- Login in the trade quarter, then deliberately walk up to the platform.
+local before=alerts
+reset();faction,map,x,y,z,speed="Horde",0,1589,266,-43,0
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1591,265,-43); move(1588,265,-43)
+expect(before,"login and small movement in the flight radius")
+move(1584,265,-43); move(1579,266,-43);move(1576,266,-43)
+expect(before+1,"walk closer to the UC handler from inside the radius")
+shown=false;clock=clock+70;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
+expect(before+1,"map should not repeat a triggered approach")
+fire("PLAYER_STOPPED_MOVING")
+reset();walk("Horde",0,1615,266,-63,-4,0,12)
+expect(before+1,"underneath UC platform")
+-- An approach after landing must not depend on clearing the full
+-- 41-yard hysteresis ring, but walking away must remain quiet.
+reset();x,y,z=1567,266,-43;fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1571,266,-43);move(1580,266,-43);move(1597,266,-43)
+expect(before+1,"walking away from landing")
+move(1583,266,-43);move(1575,266,-43)
+expect(before+2,"returning after leaving the approach area")
+fire("PLAYER_STOPPED_MOVING")
+local previous=C_Map
+local posX,posY,zone=.6325,.4856,1458
+C_Map={GetBestMapForUnit=function() return zone end,GetPlayerMapPosition=function(m)
+    assert(m==1458);return {GetXY=function() return posX,posY end}
+end}
+local function onMap()
+    reset();x,y,z,map=nil,nil,nil,nil
+    posY=.413;fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+    for i=1,8 do posY=.413+i*.009;move(nil,nil,nil) end
+    fire("PLAYER_STOPPED_MOVING")
+end
+zone=1457;onMap();expect(before+2,"no fallback outside UC")
+zone=1458;faction="Alliance";onMap();expect(before+2,"no opposing flight master")
+faction="Horde";onMap();expect(before+3,"approach using the city map without world coordinates")
+shown=false;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED");expect(before+3,"no double cue after map fallback")
+shown=false;clock=clock+70;fire("PLAYER_CONTROL_GAINED");fire("TAXIMAP_OPENED")
+expect(before+3,"control reset must not rearm the same taxi map")
+fire("TAXIMAP_CLOSED")
+reset();map,x,y,z=0,1604,266,0
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+for i=1,9 do posY=.43+i*.006;move(1604-4*i,266,0) end
+expect(before+3,"a valid height of zero is above the platform")
+fire("PLAYER_STOPPED_MOVING")
+reset();x,y,z=1572,266,-43
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1571,266,-43);expect(before+3,"one yard is not an approach")
+move(1568,266,-43);expect(before+4,"walk up from five yards away")
+fire("PLAYER_STOPPED_MOVING")
+C_Map=previous
+print("PASS: Undercity ramp, near start, reapproach and city-map fallback")

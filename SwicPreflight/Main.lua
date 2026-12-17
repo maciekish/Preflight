@@ -110,7 +110,7 @@ local function restChanged()
 end
 
 local function early(key)
-    if UnitPosition and not UnitPosition("player") then nearby,approachWarning=nil,nil end
+    if talking and UnitPosition and not P.travelPosition() then nearby,approachWarning=nil,nil end
     if not panel:IsShown() and db.enabled[key]~=false and not UnitOnTaxi("player")
         and not UnitIsDeadOrGhost("player") then
         pending = key
@@ -146,7 +146,9 @@ local function baseline()
     nearby,talking = nil,nil
     if pending=="cityExit" or pending=="flightMaster" then pending=nil end
     if UnitPosition then
-        nearby = P.approach(db.enabled,true)
+        local key,_,same = P.approach(db.enabled,true)
+        nearby = key
+        if not same then approachWarning=nil end
         if GetUnitSpeed("player")>0 then startMoving() end
     end
 end

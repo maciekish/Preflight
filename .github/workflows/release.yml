@@ -38,6 +38,7 @@ jobs:
         run: |
           python3.12 -m venv "$RUNNER_TEMP/preview-env"
           "$RUNNER_TEMP/preview-env/bin/python" -m pip install -r tools/preview-requirements.txt
+          "$RUNNER_TEMP/preview-env/bin/python" -B tools/test_preview.py
           "$RUNNER_TEMP/preview-env/bin/python" -B tools/preview.py --output "$RUNNER_TEMP/previews" --strict
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

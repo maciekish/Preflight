@@ -7,6 +7,7 @@ import os
 import re
 import sys
 from functools import lru_cache
+from http.client import IncompleteRead
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -34,17 +35,28 @@ def icon(name):
     digest = MANIFEST["sha256"][name]
     path = CACHE / (name + ".jpg")
     if path.exists():
-        data = path.read_bytes()
-    else:
-        url = f"https://render.worldofwarcraft.com/us/icons/56/{name}.jpg"
-        with urlopen(url, timeout=15) as response:
-            data = response.read(65536)
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"Unexpected preview artwork for {name}. Verify before updating its hash.")
-    if not path.exists():
-        CACHE.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    return path
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Unexpected cached artwork for {name}. Check {path} before rerendering.")
+        return path
+
+    # Regional edges can return different JPEGs (or a placeholder with HTTP 200).
+    # Fail closed: neither a preview nor the cache may contain unreviewed bytes.
+    failures = []
+    for region in ("us", "eu", "kr", "tw"):
+        url = f"https://render.worldofwarcraft.com/{region}/icons/56/{name}.jpg"
+        try:
+            with urlopen(url, timeout=10) as response:
+                data = response.read(65536)
+        except (OSError, IncompleteRead) as exc:
+            failures.append(f"{region}: {exc}")
+            continue
+        actual = hashlib.sha256(data).hexdigest()
+        if actual == digest:
+            CACHE.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            return path
+        failures.append(f"{region}: {len(data)} bytes, sha256={actual}")
+    raise ValueError(f"No verified preview artwork for {name}: {'; '.join(failures)}")
 
 
 def texture_file(name):

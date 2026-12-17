@@ -11,7 +11,8 @@ distributed with either addon. When adding a sample item, use the Forever
 Item and ItemSparse records (baseline 1.60.1.71427) and resolve its FileDataID
 with the WoW community listfile. Put its lowercase basename, item properties
 and SHA-256 of the reviewed JPEG in tools/preview-items.json. The renderer
-rejects unrecognized or changed images. The game uses the live item API.
+tries alternate Blizzard regions on a download error or checksum mismatch.
+Only the exact reviewed image is accepted. A changed cache entry fails the render. The game uses the live item API.
 
 ## Rebuild the gallery
 

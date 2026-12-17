@@ -210,6 +210,7 @@ P.translations.deDE = {
     ["Enchanting rod"] = "Verzauberungsrute",
     ["Enchanting. Higher runed rods also count."] = "Verzauberkunst. Höherstufige Runenruten zählen ebenfalls.",
     ["First Aid"] = "Erste Hilfe",
+    ["Bandages"] = "Verbände",
     ["Leatherworking"] = "Lederverarbeitung",
     ["Transmutation stone"] = "Transmutationsstein",
     ["Philosopher's Stone or Alchemist's Stone."] = "Stein der Weisen oder Alchimistenstein.",

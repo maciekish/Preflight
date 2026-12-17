@@ -9,8 +9,8 @@ local function eq(actual, expected, why)
 end
 local class, level, skills, bags, gear, pet, condition, unknown
 local data = {}
-local function define(id, classID, sub, min, stack, quality, reagent, price)
-    data[id]={classID,sub,min,stack,quality,reagent,price}
+local function define(id, classID, sub, min, stack, quality, reagent, price, bind)
+    data[id]={classID,sub,min,stack,quality,reagent,price,bind}
 end
 define(11,2,2); define(12,2,18); define(13,2,3); define(14,2,19)
 define(15,2,16); define(16,11,2); define(17,11,3)
@@ -27,7 +27,7 @@ C_Item={
         if unknown == id then return end
         local d=data[id] or {}
         return "Item "..id,"link",d[5] or 1,50,d[3] or 1,"","",d[4] or 1,"",1,
-            d[7] or 0,d[1] or 0,d[2] or 0,0,0,nil,d[6] or false
+            d[7] or 0,d[1] or 0,d[2] or 0,d[8] or 0,0,nil,d[6] or false
     end,
     GetItemInfoInstant=function(id)
         if id=="Simple Wood" then return 4470 end
@@ -669,6 +669,54 @@ bags[0][1]={6218,1};scan();eq(rows.rod.ok,false,"lower rod")
 db.enabled.rod=false;level=60;scan();eq(rows.rod.on,false)
 eq(P.defaults({enabled={rod1=false}}).enabled.rod,false)
 eq(P.defaults({enabled={rod1=false,rod3=true}}).enabled.rod,true)
+do
+    reset("WARRIOR",30)
+    scan();eq(rows.bandages,nil,"no First Aid")
+    skills={2942}
+    local previous
+    for _,case in ipairs({
+        {1,1251},{20,2581},{50,3530},{75,3531},{100,6450},
+        {125,6451},{150,8544},{175,8545},{200,14529},{225,14530},
+    }) do
+        if previous then
+            rank=case[1]-1;scan();eq(rows.bandages.id,previous,"previous bandage at "..rank)
+        end
+        rank=case[1];scan()
+        eq(rows.bandages.id,case[2],"usable bandage at "..rank)
+        eq(rows.bandages.on,false);eq(rows.bandages.goal,5)
+        eq(rows.bandages.profession,129);eq(rows.bandages.setting,"Bandages")
+        rank=rank+1;scan();eq(rows.bandages.id,case[2])
+        previous=case[2]
+    end
+    skills={129};rank=124
+    db.enabled.bandages=true;db.targets.bandages=7
+    bags[0]={size=4,{6450,7},{6451,4},{6451,2},{19066,20}}
+    bags[6]={size=1,{6451,20}}
+    scan();eq(rows.bandages.ok,true);eq(rows.bandages.id,6450)
+    rank=125;db=P.defaults(db);scan()
+    eq(rows.bandages.on,true);eq(rows.bandages.value,"6 / 7");eq(rows.bandages.ok,false)
+    eq(rows.bandages.label,"Item 6451");eq(search("bandages")[1].children[1].key,129)
+    unknown=6451;scan();eq(model.loading,true)
+    unknown=nil;bags[0][2][2]=5;scan();eq(rows.bandages.ok,true)
+    db.pack={6451};scan();eq(rows.bandages,nil);eq(rows.p6451.carried,7)
+    db.pack={};db.enabled.bandages=false;skills={};scan();eq(rows.bandages,nil)
+    skills={129};level=60;rank=300;scan();eq(rows.bandages.on,false);eq(rows.bandages.id,14530)
+    db=P.defaults({enabled={i6450=true,minMax=true},targets={i6450=9},ranges={i6450={goal=12,warn=4}}})
+    scan();eq(rows.bandages.on,true);eq(rows.bandages.goal,12);eq(rows.bandages.warn,4)
+    db.enabled.minMax=false;scan();eq(rows.bandages.goal,9)
+    db.enabled.bandages=false;db=P.defaults(db);scan();eq(rows.bandages.on,false)
+    db=P.defaults({enabled={i6450=true,i14530=false}})
+    scan();eq(rows.bandages.on,false,"respect the current tier's saved Off")
+    db=P.defaults({enabled={i6450=true,i14530=false},targets={i6450=9,i14530=20}})
+    skills={};scan();eq(rows.bandages,nil)
+    skills={2942};rank=125;scan()
+    eq(rows.bandages.on,true,"a higher tier from before relearning must not override Silk")
+    eq(rows.bandages.goal,9);eq(rows.bandages.id,6451)
+    rank=300;scan();eq(rows.bandages.on,true);eq(rows.bandages.goal,9)
+    db=P.defaults({enabled={i14530=true}})
+    rank=1;scan();eq(rows.bandages.on,false)
+    rank=300;scan();eq(rows.bandages.on,false,"never reactivate a stale choice later")
+end
 reset("MAGE",1)
 skills={202,171};rank=1;scan()
 eq(rows.tool5956,nil);eq(rows.tool6219,nil);eq(rows.transmute,nil)
@@ -834,6 +882,47 @@ bags[0]={size=5,{117,5,bound=true},{117,5},{117,5,locked=true},{5845,2},{117,20}
 pantry=P.scan(); eq(pantry.supplySlots,5); eq(pantry.mergeableSlots,0)
 bags[0][3].locked=false; eq(P.scan().mergeableSlots,1)
 bags[0][1].bound=false; eq(P.scan().mergeableSlots,2)
+
+do
+    reset("WARRIOR",25)
+    -- Forever classifies Crate With Holes and Runed Scroll as Consumable / Other.
+    define(5880,0,8,1,1,1,false,0,4)
+    define(10621,0,8,15,1,1,false,0,1)
+    define(99001,0,8,1,1,1,false,0,1)
+    bags[0]={size=6,free=1,{5880,1},{10621,1,bound=true,questID=3513},{117,3},{118,2},{99001,1,bound=true}}
+    local oldQuest,oldTip=C_Container.GetContainerItemQuestInfo,C_TooltipInfo
+    local oldBind,oldStarts=ITEM_BIND_QUEST,ITEM_STARTS_QUEST
+    function C_Container.GetContainerItemQuestInfo(b,i)
+        local slot=bags[b][i]
+        return {isQuestItem=slot.quest,questID=slot.questID,isActive=slot.active}
+    end
+    db.targets.foodSlots=3
+    scan();eq(rows.foodSlots.value,"3 / 3","skip quest bindings and unaccepted quest starters")
+    eq(rows.foodSlots.ok,true);eq(rows.foodSlots.tip:find("Item 5880"),nil)
+    eq(rows.foodSlots.tip:find("Item 10621"),nil)
+    eq(rows.foodSlots.tip:find("Item 99001")~=nil,true,"ordinary soulbound consumable")
+    bags[0][2].questID,bags[0][2].active=nil,true
+    db.enabled.countItems=true
+    scan();eq(rows.foodSlots.value,"6 / 3","active quest starter")
+    bags[0][2].active=nil
+    ITEM_BIND_QUEST,ITEM_STARTS_QUEST="Objet de quête","Cet objet permet de lancer une quête"
+    local labels={[10621]=ITEM_STARTS_QUEST,[99001]=ITEM_BIND_QUEST}
+    C_TooltipInfo={GetItemByID=function(id)
+        if labels[id] then return {lines={{},{leftText=labels[id]}}} end
+    end}
+    scan();eq(rows.foodSlots.value,"5 / 3","localized quest labels without slot flags")
+    eq(rows.foodSlots.tip:find("Item 10621"),nil)
+    bags[0][6],bags[0].free={117,2,quest=true},0
+    db.pack={117};db.targets.p117=5
+    db.enabled.allConsumables=false
+    scan();eq(rows.foodSlots.value,"3 / 3","only count non-quest copies")
+    eq(rows.p117.ok,true,"Pack still sees all five")
+    eq(P.scan(false).mergeableSlots,0,"do not suggest merging quest stacks")
+    db.enabled.countItems=false
+    scan();eq(rows.foodSlots.value,"1 / 3")
+    C_Container.GetContainerItemQuestInfo,C_TooltipInfo=oldQuest,oldTip
+    ITEM_BIND_QUEST,ITEM_STARTS_QUEST=oldBind,oldStarts
+end
 
 reset("WARRIOR",35)
 bags[0]={size=12}

@@ -210,6 +210,7 @@ P.translations.ruRU = {
     ["Enchanting rod"] = "Жезл для наложения чар",
     ["Enchanting. Higher runed rods also count."] = "Наложение чар. Подходят и рунические жезлы более высокого ранга.",
     ["First Aid"] = "Первая помощь",
+    ["Bandages"] = "Бинты",
     ["Leatherworking"] = "Кожевничество",
     ["Transmutation stone"] = "Камень трансмутации",
     ["Philosopher's Stone or Alchemist's Stone."] = "Философский камень или алхимический камень.",

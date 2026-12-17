@@ -261,7 +261,7 @@ function P.checklist(s, db)
     if (s.supplySlots or 0)>0 then
         for _,v in pairs(s.items) do
             if v.supplySlots then
-                local n = units.on and v.count or v.supplySlots
+                local n = units.on and v.supplyCount or v.supplySlots
                 used = used+n
                 stacks[#stacks+1] = n.."× "..v.name
             end
@@ -277,7 +277,7 @@ function P.checklist(s, db)
     end
     status(capacity,used <= (capacity.warn or capacity.goal),used.." / "..capacity.goal,hint)
 
-    P.supplies(s, item, group, packed, db.enabled)
+    P.supplies(s, item, group, packed, db)
     -- This unique, soulbound item has no quantity or shopping controls.
     if not packed[211527] then
         local bag = add("Camp","i211527",P.itemName(211527),

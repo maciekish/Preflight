@@ -210,6 +210,7 @@ P.translations.plPL = {
     ["Enchanting rod"] = "Różdżka zaklinacza",
     ["Enchanting. Higher runed rods also count."] = "Zaklinanie. Liczą się także różdżki runiczne wyższej rangi.",
     ["First Aid"] = "Pierwsza pomoc",
+    ["Bandages"] = "Bandaże",
     ["Leatherworking"] = "Obróbka skór",
     ["Transmutation stone"] = "Kamień transmutacji",
     ["Philosopher's Stone or Alchemist's Stone."] = "Kamień filozoficzny lub kamień alchemika.",

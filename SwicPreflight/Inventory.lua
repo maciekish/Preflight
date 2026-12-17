@@ -114,8 +114,21 @@ local otherMeals = {
     [251917]=true, [275893]=true,
 }
 
+-- A starter can lose its bag quest marker after acceptance. Check its
+-- localized item labels once per scan, independently of individual stacks.
+local function questLabel(id)
+    if not C_TooltipInfo or not C_TooltipInfo.GetItemByID then return false end
+    local tip = C_TooltipInfo.GetItemByID(id)
+    for _,line in ipairs(tip and tip.lines or {}) do
+        local text = line.leftText
+        if (not issecretvalue or not issecretvalue(text)) and type(text)=="string"
+            and (text==ITEM_BIND_QUEST or text==ITEM_STARTS_QUEST) then return true end
+    end
+    return false
+end
+
 local function readItem(s, id, allConsumables)
-    local name, _, quality, _, required, _, _, stack, equip, _, price, class, sub, _, _, _, reagent =
+    local name, _, quality, _, required, _, _, stack, equip, _, price, class, sub, bind, _, _, reagent =
         C_Item.GetItemInfo(id)
     if not name then
         s.pending[id] = true
@@ -135,6 +148,7 @@ local function readItem(s, id, allConsumables)
     -- for other classes, but keep our own even when also used in crafting.
     local users = P.spellReagents[id]
     if users then reagent = s.class and not users[s.class] and class ~= 12 end
+    local supply = (allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))
     local item = {
         name=name, count=0, stack=stack, reagent=class~=9 and reagent,
         junk=class~=9 and not users and quality == 0 and price > 0, price=price,
@@ -147,7 +161,7 @@ local function readItem(s, id, allConsumables)
         wrongAmmo=s.ammo and class == 6 and (sub == 2 or sub == 3) and sub ~= s.ammo,
         water=usable and (drink or 0) >= s.tier,
         meal=usable and s.mageFood and (meal or 0) >= s.mageFood.tier,
-        supplySlots=((allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))) and 0 or nil,
+        supply=supply and bind ~= 4 and not questLabel(id), -- ItemBind.Quest
         uncertainFood=s.petFoods and possible and s.petFoods[id]==nil,
         edible=s.petFoods and quality>0 and class~=12 and s.petFoods[id],
     }
@@ -257,8 +271,10 @@ local function savedGear()
     return saved
 end
 
-local function countSupplySlot(s, item, info)
-    item.supplySlots = item.supplySlots + 1
+local function countSupplySlot(s, item, info, bag, slot)
+    if C_Container.GetContainerItemQuestInfo and questItem(bag,slot) then return end
+    item.supplySlots = (item.supplySlots or 0) + 1
+    item.supplyCount = (item.supplyCount or 0) + info.stackCount
     s.supplySlots = s.supplySlots + 1
     local cap, n = item.stack, info.stackCount
     if info.isLocked or cap <= 1 or n <= 0 or n >= cap then return end
@@ -360,7 +376,7 @@ function P.scan(allConsumables, townSlots, db)
                                 item.junk = false
                             end
                         end
-                        if item.supplySlots then countSupplySlot(s, item, info) end
+                        if item.supply then countSupplySlot(s, item, info, bag, slot) end
                         if item.water then s.drinks = s.drinks + n end
                         if item.meal then s.meals = s.meals + n end
                         if item.ammo then

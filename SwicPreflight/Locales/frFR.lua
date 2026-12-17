@@ -210,6 +210,7 @@ P.translations.frFR = {
     ["Enchanting rod"] = "Bâtonnet d’enchantement",
     ["Enchanting. Higher runed rods also count."] = "Enchantement. Les bâtonnets runiques supérieurs comptent aussi.",
     ["First Aid"] = "Premiers soins",
+    ["Bandages"] = "Bandages",
     ["Leatherworking"] = "Travail du cuir",
     ["Transmutation stone"] = "Pierre de transmutation",
     ["Philosopher's Stone or Alchemist's Stone."] = "Pierre philosophale ou pierre des alchimistes.",

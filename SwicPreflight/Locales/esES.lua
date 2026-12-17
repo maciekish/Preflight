@@ -210,6 +210,7 @@ P.translations.esES = {
     ["Enchanting rod"] = "Vara de encantamiento",
     ["Enchanting. Higher runed rods also count."] = "Encantamiento. También sirven las varas rúnicas de rango superior.",
     ["First Aid"] = "Primeros auxilios",
+    ["Bandages"] = "Vendas",
     ["Leatherworking"] = "Peletería",
     ["Transmutation stone"] = "Piedra de transmutación",
     ["Philosopher's Stone or Alchemist's Stone."] = "Piedra de filósofo o piedra de alquimista.",

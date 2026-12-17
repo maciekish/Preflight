@@ -73,7 +73,7 @@ local function inventory(theme, db)
         bags.items[bags.water] = {name=P.itemName(bags.water),count=bags.drinks,water=true}
     elseif class=="WARRIOR" then
         bags.skills[129] = 100
-        enabled.i5633, enabled.i6450, enabled.i1710 = true,true,true
+        enabled.i5633, enabled.bandages, enabled.i1710 = true,true,true
     elseif class=="PALADIN" then enabled.i17033 = true
     elseif class=="PRIEST" then enabled.i17028 = true
     elseif class=="DRUID" then enabled.i17021 = true

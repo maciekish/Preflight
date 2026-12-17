@@ -150,6 +150,29 @@ function P.waterTarget(level)
     return target[1], target[2]
 end
 
+-- First Aid required to use each standard bandage, not to craft it.
+local bandages = {
+    {225,14530},{200,14529},{175,8545},{150,8544},{125,6451},
+    {100,6450},{75,3531},{50,3530},{20,2581},{1,1251},
+}
+
+-- Older versions saved each tier separately. On first use, adopt the
+-- highest usable choice and ignore stale tiers from before relearning.
+local function migrateBandages(db, rank)
+    if db.enabled.bandages ~= nil then return end
+    db.enabled.bandages = false
+    for _,bandage in ipairs(bandages) do
+        local key = "i"..bandage[2]
+        if rank >= bandage[1] and db.enabled[key] ~= nil then
+            db.enabled.bandages = db.enabled[key]
+            db.targets.bandages = db.targets[key]
+            local pair = db.ranges[key]
+            if pair then db.ranges.bandages = {goal=pair.goal,warn=pair.warn} end
+            return
+        end
+    end
+end
+
 -- First skill and trainer level for crafting each soulbound rod.
 -- A better rod satisfies a lower requirement, never the reverse.
 local rods = {6218,6339,11130,11145,16207}
@@ -203,7 +226,7 @@ local function eligible(rows,level)
     return learned
 end
 
-function P.supplies(s, item, group, packed, enabled)
+function P.supplies(s, item, group, packed, db)
     local level, skill = s.level, s.skills
     local classRows = classes[s.class] or {}
     local learned = eligible(classRows,level)
@@ -269,8 +292,13 @@ function P.supplies(s, item, group, packed, enabled)
     end
     -- Gathering without a required tool (Herbalism) deliberately has no alert.
     if skill[129] then
-        trade(item("Trades", tier(skill[129], {{225,14530},{150,8544},{100,6450},{50,3530},{1,1251}}),
-             5, L("First Aid"), true), 129)
+        migrateBandages(db, skill[129])
+        local id = tier(skill[129], bandages)
+        if not packed[id] then
+            local row = group("Trades", "bandages", P.itemName(id), {id}, L("First Aid"), true, 5)
+            row.id, row.setting = id, L("Bandages")
+            trade(row,129)
+        end
     end
     if skill[165] then trade(item("Trades", 4289, 5, L("Leatherworking"), true), 165) end
     if skill[171] then
@@ -312,7 +340,7 @@ function P.supplies(s, item, group, packed, enabled)
             for i,id in ipairs(ids) do
                 names[i] = P.itemName(id)
                 -- Keep a previous beta's explicit exact-tier preference.
-                if i > 1 and enabled["i"..id] ~= nil then
+                if i > 1 and db.enabled["i"..id] ~= nil then
                     trade(item("Camp",id,1,L("Camp feature"),true),profession)
                 end
             end

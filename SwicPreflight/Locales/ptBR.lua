@@ -210,6 +210,7 @@ P.translations.ptBR = {
     ["Enchanting rod"] = "Bastão de encantamento",
     ["Enchanting. Higher runed rods also count."] = "Encantamento. Bastões rúnicos de nível superior também contam.",
     ["First Aid"] = "Primeiros Socorros",
+    ["Bandages"] = "Bandagens",
     ["Leatherworking"] = "Couraria",
     ["Transmutation stone"] = "Pedra de transmutação",
     ["Philosopher's Stone or Alchemist's Stone."] = "Pedra Filosofal ou Pedra dos Alquimistas.",

@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.plPL = {
+    ["Bank"] = "Bank",
+    ["Sell"] = "Sprzedaj",
+    ["Recipes"] = "Receptury",
+    ["Learn recipes, bank them for later or sell extras."] = "Naucz się receptur, odłóż je do banku na później lub sprzedaj zbędne.",
+    ["Learn"] = "Naucz się",
+    ["Bank for later"] = "Odłóż do banku",
+    ["Sell or auction"] = "Sprzedaj lub wystaw na aukcji",
+    ["Sell to vendor"] = "Sprzedaj handlarzowi",
+    ["Auction"] = "Wystaw na aukcji",
+    ["Bank recipes"] = "Zdeponuj receptury",
     ["Snooze"] = "Odłóż",
     ["10 minutes"] = "10 minut",
     ["This trip"] = "Na tę wyprawę",

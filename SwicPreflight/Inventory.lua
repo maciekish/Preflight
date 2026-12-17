@@ -33,6 +33,16 @@ local parentSkill = {
 }
 local poleRank = {[6365]=10,[6367]=100,[19022]=100,[19970]=300,[285094]=50}
 
+-- ItemRecipeSubclass 1–9. Forever 1.60.1 ItemSparse.RequiredSkill
+-- differs from the subclass on these plans and six gathering books.
+local recipeSkills = {165,197,202,164,185,171,129,333,356}
+local recipeOverrides = {
+    [215149]=197,[215153]=202,[215368]=197,[215429]=202,[215431]=202,[215432]=202,
+    [239150]=197,[273097]=186,[273098]=393,[273106]=182,[273109]=393,[273120]=182,
+    [273122]=186,[275586]=165,[275587]=165,[275598]=164,[275599]=164,[275600]=164,
+    [275601]=164,[275602]=164,[275603]=164,
+}
+
 local function professions()
     local result = {}
     -- The first profession slot can be empty, even with Fishing learned.
@@ -126,8 +136,10 @@ local function readItem(s, id, allConsumables)
     local users = P.spellReagents[id]
     if users then reagent = s.class and not users[s.class] and class ~= 12 end
     local item = {
-        name=name, count=0, stack=stack, reagent=reagent,
-        junk=not users and quality == 0 and price > 0, price=price,
+        name=name, count=0, stack=stack, reagent=class~=9 and reagent,
+        junk=class~=9 and not users and quality == 0 and price > 0, price=price,
+        recipeSkill=class==9 and (recipeOverrides[id] or recipeSkills[sub]),
+        recipeLevel=class==9 and not usable and required,
         gear=s.disenchant and quality >= 2 and quality <= 4 and (class == 2 or class == 4)
             and stack == 1 and equip ~= "" and equip ~= "INVTYPE_BODY" and equip ~= "INVTYPE_TABARD",
         ammo=usable and class == 6 and sub == s.ammo,
@@ -165,9 +177,54 @@ end
 
 -- Compare the client's own localized tooltip text, not the addon's language.
 -- German, for example, uses numbered placeholders (%1$s and %2$d).
-local skillPattern = (ITEM_DISENCHANT_MIN_SKILL or ""):gsub("%%[12]%$","%%")
-    :gsub("([%(%)%.%+%-%*%?%[%]%^%$])","%%%1"):gsub("%%s",".-"):gsub("%%d","(%%d+)")
-skillPattern = "^"..skillPattern.."$"
+local function rankPattern(template)
+    local pattern = (template or ""):gsub("%%[12]%$","%%")
+        :gsub("([%(%)%.%+%-%*%?%[%]%^%$])","%%%1"):gsub("%%s",".-"):gsub("%%d","(%%d+)")
+    return "^"..pattern.."$"
+end
+local skillPattern = rankPattern(ITEM_DISENCHANT_MIN_SKILL)
+local recipePattern = rankPattern(ITEM_MIN_SKILL)
+
+local function recipeAdvice(s,bag,slot,info,item)
+    -- Locks prevent the actual move, not the advice or an existing snooze.
+    if info.hasLoot or questItem(bag,slot) then return end
+    local tip = C_TooltipInfo.GetBagItem(bag,slot)
+    if not tip or not tip.lines or not tip.lines[1] then
+        s.pending[info.itemID]=true
+        return
+    end
+    local rank = s.skills[item.recipeSkill]
+    local required,skill,known,blocked
+    for _,line in ipairs(tip.lines) do
+        -- A crafted item's nested tooltip has its own, unrelated requirements.
+        if line.type==Enum.TooltipDataLineType.NestedBlock then break end
+        local text = line.leftText
+        if issecretvalue and issecretvalue(text) then return end
+        if type(text)=="string" then
+            if text==ITEM_SPELL_KNOWN then known=true end
+            local n = tonumber(text:match(recipePattern))
+            if n and not required then required,skill=n,text end
+        end
+        local color = line.leftColor
+        if line.type==Enum.TooltipDataLineType.UsageRequirement and color and color.r>.8 and color.g<.4 then
+            blocked = true
+            if line.requirementType==Enum.TooltipDataUsageRequirementType.NotAlreadyKnown then known=true end
+        end
+    end
+    if not required then return end
+    if not rank or known then
+        local vendor = not info.hasNoValue and item.price>0
+        if not info.isBound then return vendor and "Sell or auction" or "Auction" end
+        if vendor then return "Sell to vendor" end
+    elseif rank<required then
+        return "Bank for later",skill
+    elseif item.recipeLevel then
+        return "Bank for later",ITEM_MIN_LEVEL:format(item.recipeLevel)
+    elseif not blocked and C_Item.IsUsableItem(info.itemID) then
+        return "Learn"
+    end
+end
+
 local function disenchantable(bag,slot,info,rank)
     if not info.isBound or info.isLocked or info.hasLoot or questItem(bag,slot)
         or C_Item.IsCosmeticItem(info.itemID)
@@ -283,7 +340,14 @@ function P.scan(allConsumables, townSlots, db)
                         -- spell component out of the reminder and the action.
                         if item.reagent and P.spellReagents[id] and C_Container.GetContainerItemQuestInfo
                             and questItem(bag,slot) then item.reagent = false end
-                        if item.junk or (item.reagent and P.bankOpen) then
+                        if item.recipeSkill and (not db or db.enabled.recipes~=false) then
+                            local advice,skill = recipeAdvice(s,bag,slot,info,item)
+                            -- If copies disagree (bound or quest), don't
+                            -- promise that the same action applies to all of them.
+                            if item.count==n then item.recipe,item.skill=advice,skill
+                            elseif item.recipe~=advice then item.recipe=nil end
+                        end
+                        if item.junk or ((item.reagent or item.recipe=="Bank for later") and P.bankOpen) then
                             if C_Container.GetContainerItemQuestInfo then
                                 item.eligibleStacks = item.eligibleStacks or {}
                                 if P.townSlotAllowed(bag,slot,info,item.junk) then

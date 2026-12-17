@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.frFR = {
+    ["Bank"] = "Banque",
+    ["Sell"] = "Vendre",
+    ["Recipes"] = "Recettes",
+    ["Learn recipes, bank them for later or sell extras."] = "Apprenez les recettes, déposez-les en banque ou vendez les doubles.",
+    ["Learn"] = "Apprendre",
+    ["Bank for later"] = "Mettre en banque",
+    ["Sell or auction"] = "Vendre ou mettre aux enchères",
+    ["Sell to vendor"] = "Vendre à un marchand",
+    ["Auction"] = "Mettre aux enchères",
+    ["Bank recipes"] = "Déposer les recettes en banque",
     ["Snooze"] = "Reporter",
     ["10 minutes"] = "10 minutes",
     ["This trip"] = "Ce trajet",

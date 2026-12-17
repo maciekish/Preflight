@@ -9,7 +9,7 @@ function P.townAction(row, db)
         if not P.merchantOpen or P.bankOpen or not MerchantFrame or not MerchantFrame:IsShown()
             or not C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Merchant)
             or MerchantFrame.selectedTab ~= 1 or InRepairMode() then return end
-    elseif row.key == "bank" then
+    elseif row.key == "bank" or row.key == "recipes" then
         if not P.bankOpen or P.merchantOpen or not BankFrame or not BankFrame:IsShown()
             or BankFrame:GetActiveBankType() ~= Enum.BankType.Character
             or not C_Bank.CanUseBank(Enum.BankType.Character) then return end
@@ -17,6 +17,7 @@ function P.townAction(row, db)
         return
     end
     if InCombatLockdown() or SpellIsTargeting() or GetCursorInfo() then return end
+    if row.key=="recipes" then return "Bank recipes" end
     return row.key == "junk" and "Sell junk" or "Stash reagents"
 end
 

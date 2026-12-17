@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.ptBR = {
+    ["Bank"] = "Banco",
+    ["Sell"] = "Vender",
+    ["Recipes"] = "Receitas",
+    ["Learn recipes, bank them for later or sell extras."] = "Aprenda receitas, guarde-as no banco ou venda as que sobrarem.",
+    ["Learn"] = "Aprender",
+    ["Bank for later"] = "Guardar no banco",
+    ["Sell or auction"] = "Vender ou leiloar",
+    ["Sell to vendor"] = "Vender a um comerciante",
+    ["Auction"] = "Leiloar",
+    ["Bank recipes"] = "Depositar receitas",
     ["Snooze"] = "Adiar",
     ["10 minutes"] = "10 minutos",
     ["This trip"] = "Nesta viagem",

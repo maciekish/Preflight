@@ -136,6 +136,7 @@ function P.checklist(s, db)
     add("Town", "confirmActions", L("Confirm actions"), L("Click twice to buy, sell, repair or bank items."), false)
     local bank = add("Town", "bank", L("Bank reagents"), L("Bank spare crafting materials and other classes’ spell reagents. Keep active supplies."), true)
     local junk = add("Town", "junk", L("Sell junk"), L("Poor-quality items with a vendor price. Tracked items are kept."), true)
+    local recipes = add("Town","recipes",L("Recipes"),L("Learn recipes, bank them for later or sell extras."),true)
     if next(db.ignored) then
         local list = add("Town","ignored",L("Ignored items"),L("Select an item to stop ignoring it."),true)
         list.detail = list.tip
@@ -365,7 +366,7 @@ function P.checklist(s, db)
         end
     end
     local materials, trash, leftovers, wrongCount = {}, {}, {}, 0
-    local gearNames = {}
+    local gearNames, recipeNames = {}, {}
     for id, v in pairs(s.items) do
         if v.wrongAmmo and v.count > 0 then
             if wrongCount==0 or id<wrong.iconItem then wrong.iconItem=id end
@@ -380,7 +381,7 @@ function P.checklist(s, db)
                 end
             end
             local n = v.count - (keep[id] or 0)
-            local dest = v.junk and trash or (v.reagent and materials)
+            local dest = v.junk and trash or (v.reagent and materials) or (v.recipe and recipeNames)
             if dest and n > 0 and not db.ignored[id] then
                 -- Respect reserves in bag order, exactly as the click will.
                 -- A partial surplus still warrants a manual banking reminder.
@@ -392,7 +393,7 @@ function P.checklist(s, db)
                     end
                 end
                 if v.junk then n = allowed end
-                local row = v.junk and junk or bank
+                local row = v.junk and junk or (v.recipe and recipes or bank)
                 if n>0 then
                     local key = "keep:"..id
                     local entry = db.snoozes and db.snoozes[key]
@@ -405,7 +406,14 @@ function P.checklist(s, db)
                         n,allowed = 0,0
                     end
                 end
-                if n > 0 then dest[#dest+1] = n .. "x " .. v.name end
+                if n>0 and v.recipe then
+                    -- Only one copy can be learned. Reassess extras after use.
+                    local name = (n>1 and v.recipe~="Learn" and n.."× " or "")..v.name
+                    local title = L(v.recipe)..": "..name
+                    dest[#dest+1] = {id=id,tip=v.skill and title.." — "..v.skill or title,
+                        order=v.recipe=="Learn" and 1 or (v.recipe=="Bank for later" and 2 or 3)}
+                    if v.recipe~="Bank for later" then allowed = 0 end
+                elseif n>0 then dest[#dest+1] = n .. "x " .. v.name end
                 if allowed > 0 and not loading then
                     row.townItems = row.townItems or {}
                     row.townItems[id] = allowed
@@ -421,8 +429,26 @@ function P.checklist(s, db)
         local description = L("Types: %d", n)
         status(row, n == 0, n == 0 and L("Clear") or description)
         if n > 0 then
-            row.tip = listItems(values)
-            row.hint = values[1] .. (n > 1 and ("  + " .. (n-1)) or "")
+            if row==recipes then
+                table.sort(values,function(a,b)
+                    if a.order~=b.order then return a.order<b.order end
+                    return a.tip<b.tip
+                end)
+                row.iconItem=values[1].id
+                local counts,summary = {0,0,0},{}
+                for i,recipe in ipairs(values) do
+                    counts[recipe.order]=counts[recipe.order]+1
+                    values[i]=recipe.tip
+                end
+                for i,key in ipairs({"Learn","Bank","Sell"}) do
+                    if counts[i]>0 then summary[#summary+1]=L(key)..": "..counts[i] end
+                end
+                row.hint = table.concat(summary," · ")
+                row.tip = table.concat(values,"\n")
+            else
+                row.tip = listItems(values)
+                row.hint = values[1] .. (n > 1 and ("  + " .. (n-1)) or "")
+            end
         end
         if row.townItems then
             local items = {}
@@ -435,6 +461,7 @@ function P.checklist(s, db)
     end
     town(bank, materials)
     town(junk, trash)
+    if #recipeNames>0 or recipes.kept then town(recipes,recipeNames) end
     if disenchant and (#gearNames>0 or not loading) then
         town(disenchant,gearNames)
         if #gearNames>0 then disenchant.tip = table.concat(gearNames,"\n") end

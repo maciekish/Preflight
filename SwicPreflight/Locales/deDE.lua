@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.deDE = {
+    ["Bank"] = "Bank",
+    ["Sell"] = "Verkaufen",
+    ["Recipes"] = "Rezepte",
+    ["Learn recipes, bank them for later or sell extras."] = "Rezepte erlernen, für später einlagern oder übrige verkaufen.",
+    ["Learn"] = "Erlernen",
+    ["Bank for later"] = "Für später einlagern",
+    ["Sell or auction"] = "Verkaufen oder versteigern",
+    ["Sell to vendor"] = "Beim Händler verkaufen",
+    ["Auction"] = "Versteigern",
+    ["Bank recipes"] = "Rezepte einlagern",
     ["Snooze"] = "Zurückstellen",
     ["10 minutes"] = "10 Minuten",
     ["This trip"] = "Für diesen Ausflug",

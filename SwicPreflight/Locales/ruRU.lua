@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.ruRU = {
+    ["Bank"] = "Банк",
+    ["Sell"] = "Продать",
+    ["Recipes"] = "Рецепты",
+    ["Learn recipes, bank them for later or sell extras."] = "Изучите рецепты, отложите их в банк или продайте лишние.",
+    ["Learn"] = "Изучить",
+    ["Bank for later"] = "Отложить в банк",
+    ["Sell or auction"] = "Продать торговцу или на аукционе",
+    ["Sell to vendor"] = "Продать торговцу",
+    ["Auction"] = "Выставить на аукцион",
+    ["Bank recipes"] = "Положить рецепты в банк",
     ["Snooze"] = "Отложить",
     ["10 minutes"] = "10 минут",
     ["This trip"] = "На эту вылазку",

@@ -1,7 +1,10 @@
 -- No live inventory calls. Exercise the real scanner, protections and slot dispatch.
 local P={}
+ITEM_MIN_SKILL="Benötigt %1$s (%2$d)"
+ITEM_MIN_LEVEL="Benötigt Stufe %d"
+ITEM_SPELL_KNOWN="Bereits bekannt"
 SwicUI={scalePercent=function() return 75 end}
-for _,file in ipairs({"Language","Supplies","Talents","Inventory","Snooze","Checklist","Town"}) do
+for _,file in ipairs({"Language","Supplies","Talents","Inventory","Snooze","Checklist","Town","Actions"}) do
     assert(loadfile("SwicPreflight/"..file..".lua"))("SwicPreflight",P)
 end
 local bags, db, calls, merchant, bank, tab, combat, targeting, cursor, repairing
@@ -62,7 +65,7 @@ end
 local function rows()
     local result={}
     for _,r in ipairs(P.checklist(P.scan(),db)[2]) do result[r.key]=r end
-    return result.junk,result.bank
+    return result.junk,result.bank,result.recipes
 end
 local function reset()
     db=P.defaults({pack={3,201}})
@@ -240,3 +243,119 @@ bags[0][6]=stack(212);rows()
 bags[0][6]=stack(200);junk,stash=rows()
 assert(not stash.kept and stash.townItems[200],"clearing the item ends its temporary exception")
 print("PASS: explicit merchant and character-bank actions, reserved items and stale interactions")
+
+-- Forever class 9. The tooltip follows the client language, not Preflight's.
+reset();bank,P.bankOpen=true,true
+local rank,profession,level=75,2941,19
+C_SpellBook={IsSpellKnown=function() return false end}
+function GetProfessions() if profession then return nil,2 end end
+function GetProfessionInfo(i) assert(i==2);return "Ingenieurskunst",nil,rank,nil,nil,nil,profession end
+function UnitLevel() return level end
+C_TradeSkillUI={GetProfessionInfoBySkillLineID=function() end}
+local records={
+    [4408]={3,"Ingenieurskunst",75}, [13310]={3,"Ingenieurskunst",180},
+    [2598]={2,"Schneiderei",25}, [16083]={9,"Angeln",125,20},
+    [275598]={1,"Schmiedekunst",285}, [273097]={0,"Bergbau",140}, [11111]={0,"",0},
+}
+local normal=C_Item.GetItemInfo
+function C_Item.GetItemInfo(id)
+    local r=records[id]
+    if not r then return normal(id) end
+    return "Recipe "..id,"link",1,1,r[4] or 0,"","",1,"",1,500,9,r[1],0,0,nil,true
+end
+local unusable
+function C_Item.IsUsableItem(id) return id~=unusable end
+Enum.TooltipDataLineType={NestedBlock=19,UsageRequirement=43}
+Enum.TooltipDataUsageRequirementType={NotAlreadyKnown=14}
+C_TooltipInfo={GetBagItem=function(b,s)
+    local info=bags[b][s]
+    local r=assert(records[info.itemID])
+    if info.noTip then return end
+    local lines={{leftText="Benötigt "..r[2].." ("..r[3]..")",type=43,requirementType=2}}
+    if info.known then lines[#lines+1]={leftText=ITEM_SPELL_KNOWN} end
+    if info.blocked then lines[#lines+1]={type=43,leftColor={r=1,g=.12,b=.12},leftText="Spezialisierung"} end
+    lines[#lines+1]={type=19}
+    lines[#lines+1]={leftText=ITEM_SPELL_KNOWN}
+    return {lines=lines}
+end}
+local function recipes(...)
+    bags={[0]={}}
+    for _,id in ipairs({...}) do table.insert(bags[0],stack(id)) end
+    return select(3,rows())
+end
+local row=recipes(4408,13310,2598,11111)
+assert(row and row.on and not row.ok and row.value=="Types: 3","one check for all actionable profession recipes")
+assert(row.tip:find("Learn: Recipe 4408") and row.tip:find("Bank for later: Recipe 13310")
+    and row.tip:find("Ingenieurskunst") and row.tip:find("Sell or auction: Recipe 2598"))
+assert(row.iconItem==4408 and row.hint=="Learn: 1 · Bank: 1 · Sell: 1" and not row.tip:find("11111"))
+junk,stash=rows()
+assert(junk.ok and stash.ok and row.actionItems=="1x Recipe 13310","recipe instructions separate from junk and materials")
+local button=P.action(row,db)
+assert(button.icon=="stash" and not button.disabled and button.tip=="Bank recipes\n1x Recipe 13310")
+assert(#calls==0 and P.execute(row,db,button) and #calls==1 and calls[1].id==13310)
+assert(not P.execute(row,db,button),"one click cannot be replayed")
+rank=180
+assert(not P.runTownAction(row,db),"do not bank a newly learnable recipe")
+rank=75;profession=nil
+assert(not P.runTownAction(row,db),"do not bank after unlearning the profession")
+profession=2941
+P.keepItem(db,row.keepOptions[13310],"logout")
+assert(not P.runTownAction(row,db))
+P.keepItem(db,row.keepOptions[13310],nil)
+db.pack={13310};assert(not P.runTownAction(row,db))
+db.pack={};db.enabled.recipes=false;assert(not P.runTownAction(row,db))
+assert(not recipes(4408).on)
+db.enabled.recipes=true
+row=recipes(13310)
+P.keepItem(db,row.keepOptions[13310],"always")
+assert(not P.runTownAction(row,db));db.ignored[13310]=nil
+for _,field in ipairs({"quest","isLocked","hasLoot","noTip","known"}) do
+    bags[0][1][field]=true
+    assert(not P.runTownAction(row,db),"revalidate recipe "..field)
+    bags[0][1][field]=nil
+end
+assert(#calls==1)
+tab=1;assert(not P.runTownAction(row,db));tab=0
+bank,P.bankOpen=false,false;merchant,P.merchantOpen=true,true
+assert(not P.runTownAction(row,db))
+row=recipes(2598)
+assert(not row.townItems and not P.runTownAction(row,db))
+bags[0][1].isBound=true
+assert(select(3,rows()).tip=="Sell to vendor: Recipe 2598")
+bags[0][1].hasNoValue=true;assert(not select(3,rows()).value)
+bags[0][1].isBound=false;assert(select(3,rows()).tip=="Auction: Recipe 2598")
+row=recipes(4408);bags[0][1].known=true
+assert(select(3,rows()).tip=="Sell or auction: Recipe 4408","already learned")
+bags[0][1].known=false;bags[0][1].blocked=true
+assert(not select(3,rows()).value,"no Learn for missing specialization")
+unusable=4408;assert(not recipes(4408).value);unusable=nil
+rank=74;assert(recipes(4408).townItems[4408]);rank=75
+assert(not recipes(4408).townItems and #calls==1)
+profession,rank=356,125
+row=recipes(16083)
+assert(row.townItems[16083] and row.tip:find("Benötigt Stufe 20"),"show the unmet level, not a satisfied skill")
+level=20
+assert(recipes(16083).tip=="Learn: Recipe 16083","Expert Fishing requires both level and skill")
+profession,rank=164,280
+assert(recipes(275598).townItems[275598],"Forever mislabels these plans as leatherworking")
+profession,rank=186,140
+assert(recipes(273097).tip=="Learn: Recipe 273097","Mining blueprints use the book subclass")
+profession,rank=2941,75
+row=recipes(4408,4408)
+assert(row.tip=="Learn: Recipe 4408","learn one copy before advising on extras")
+bank,P.bankOpen=true,true;merchant,P.merchantOpen=false,false
+row=recipes(13310)
+P.snooze(db,row,"logout")
+for _,field in ipairs({"isLocked","noTip"}) do
+    bags[0][1][field]=true
+    local state=P.scan(true,nil,db)
+    local model=P.checklist(state,db)
+    assert(model.loading or select(3,rows()).snooze,"don't silently complete a transiently unavailable check")
+    assert(db.snoozes.recipes and not P.runTownAction(row,db))
+    bags[0][1][field]=false
+    assert(select(3,rows()).snooze=="logout","temporarily unavailable recipes must retain a snooze")
+end
+P.snooze(db,row,nil)
+assert(P.runTownAction(row,db),"deposit once unlocked, loaded and no longer snoozed")
+assert(not recipes().value,"no empty check without recipes")
+print("PASS: learn, bank or sell advice, profession and level changes, holds and fresh bank clicks")

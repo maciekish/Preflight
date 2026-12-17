@@ -37,7 +37,8 @@ C_Bank={
 C_Item={GetItemInfo=function(id)
     if id==pending then return end
     local quality=id<100 and 0 or 1
-    return "Item "..id,"link",quality,1,1,"","",20,"",1,id==9 and 0 or id==1 and 17 or 1,7,0,1,1,nil,id>=200
+    local crafting=id>=200 and id~=17057 and id~=17058
+    return "Item "..id,"link",quality,1,1,"","",20,"",1,id==9 and 0 or id==1 and 17 or 1,7,0,1,1,nil,crafting
 end}
 C_Container={
     GetContainerNumSlots=function(b) assert(b<=5);return bags[b] and #bags[b] or 0 end,
@@ -163,4 +164,24 @@ assert(stash.actionItems=="1x Item 723")
 assert(P.runTownAction(stash,db) and #calls==1 and calls[1].count==1,"deposit only the spare stack")
 db.pack={723}
 assert(not P.runTownAction(stash,db),"newly protected items win over a stale action")
+reset()
+hunter=true
+bags={[0]={stack(17058),stack(17057,3),stack(17058)}}
+bags[0][3].quest=true
+junk,stash=rows()
+assert(junk.ok and stash.tip=="3x Item 17057","skip quest reagents even before reaching a bank")
+assert(not P.runTownAction(stash,db))
+bank,P.bankOpen=true,true
+junk,stash=rows()
+assert(stash.actionItems=="3x Item 17057" and #calls==0)
+bags[0][2].quest=true
+assert(not P.runTownAction(stash,db),"new quest takes precedence over a stale bank click")
+bags[0][2].quest=nil
+db.pack={17057}
+assert(not P.runTownAction(stash,db),"honor a new Pack list reserve before stashing spell reagents")
+db.pack={}
+db.enabled.bank=false
+assert(not P.runTownAction(stash,db))
+db.enabled.bank=true
+assert(P.runTownAction(stash,db) and #calls==1 and calls[1].id==17057 and calls[1].count==3)
 print("PASS: explicit merchant and character-bank actions, reserved items and stale interactions")

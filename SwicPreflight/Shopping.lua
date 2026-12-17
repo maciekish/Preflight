@@ -42,15 +42,40 @@ local function tradable(id)
     return ok and unique == false and (not limit or limit == 0)
 end
 
-local function destination(row)
+local roles = {repair="REPAIR", junk="VENDOR", bank="BANKER"}
+local function destination(row, redraw)
+    local role = roles[row.key]
+    if role then return P.nearestService(role,redraw) end
     local ids = row.vendorItems or (row.id and {row.id})
     if not ids or not ids[1] then return end
     local auction = tradable(ids[1])
     return P.nearestVendor(ids,auction), ids[1], auction
 end
 
-function P.shoppingTips(row)
+local function address(vendor)
+    return vendor.name.." ("..vendor.zone..", "..("%.1f, %.1f"):format(vendor.x*100,vendor.y*100)..")"
+end
+
+-- Town rows already have a detailed transaction tooltip. Put the
+-- destination on the arrow rather than adding a third button.
+local function serviceTip(row, redraw)
+    local vendor, state = destination(row,redraw)
+    if not GetLibQuestieDB and not P.vendorUnavailable() then
+        return nil,installTip(canNavigate() and "QuestieDB" or "QuestieDB + TomTom"),true
+    end
+    if state=="unavailable" then
+        return nil,L("Vendor locations unavailable. Check for QuestieDB and Preflight updates, then reload."),true
+    end
+    if state=="loading" then return nil,L("Loading"),true end
+    if not vendor then return nil,L("No known location nearby."),true end
+    local location = address(vendor)
+    if not canNavigate() then return nil,location.."\n"..installTip("TomTom"),true end
+    return nil,L("Set a waypoint to %s",location)
+end
+
+function P.shoppingTips(row, redraw)
     if row.ok or not row.on or row.mage then return end
+    if roles[row.key] then return serviceTip(row,redraw) end
     local vendor, id, auction = destination(row)
     local hint = id and P.vendorHint(id)
     local info = hint and L(hint) or row.vendorHint
@@ -66,7 +91,7 @@ function P.shoppingTips(row)
         if (hint or auction) and not canNavigate() then return info, installTip("TomTom"), true end
         return info
     end
-    local location = vendor.name.." ("..vendor.zone..", "..("%.1f, %.1f"):format(vendor.x*100,vendor.y*100)..")"
+    local location = address(vendor)
     local nearest = vendor.auctioneer and L("Nearest auctioneer: %s\nListings vary.",location)
         or L("Nearest known vendor: %s",location)
     info = info and info.."\n"..nearest or nearest

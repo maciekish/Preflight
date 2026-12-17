@@ -121,9 +121,13 @@ local function readItem(s, id, allConsumables)
         local accepted = C_PetInfo.CanPetEatItem(id)
         if accepted or possible then s.petFoods[id] = accepted end
     end
+    -- The client flag describes crafting only. Bank known spell components
+    -- for other classes, but keep our own even when also used in crafting.
+    local users = P.spellReagents[id]
+    if users then reagent = s.class and not users[s.class] and class ~= 12 end
     local item = {
         name=name, count=0, stack=stack, reagent=reagent,
-        junk=quality == 0 and price > 0, price=price,
+        junk=not users and quality == 0 and price > 0, price=price,
         gear=s.disenchant and quality >= 2 and quality <= 4 and (class == 2 or class == 4)
             and stack == 1 and equip ~= "" and equip ~= "INVTYPE_BODY" and equip ~= "INVTYPE_TABARD",
         ammo=usable and class == 6 and sub == s.ammo,
@@ -275,6 +279,10 @@ function P.scan(allConsumables, townSlots, db)
                             item.disenchant = item.disenchant or {}
                             item.disenchant[name] = (item.disenchant[name] or 0)+1
                         end
+                        -- A quest may need any copy. Keep all stacks of this
+                        -- spell component out of the reminder and the action.
+                        if item.reagent and P.spellReagents[id] and C_Container.GetContainerItemQuestInfo
+                            and questItem(bag,slot) then item.reagent = false end
                         if item.junk or (item.reagent and P.bankOpen) then
                             if C_Container.GetContainerItemQuestInfo then
                                 item.eligibleStacks = item.eligibleStacks or {}

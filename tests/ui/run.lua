@@ -1145,7 +1145,16 @@ local function leftoverAmmo(drawer)
 end
 
 local function shopping(drawer)
-    local nearest, navigation = P.nearestVendor, TomTom
+    local nearest, navigation, service, provider = P.nearestVendor, TomTom, P.nearestService, GetLibQuestieDB
+    GetLibQuestieDB = function() end
+    local ready, later, timer = nil, nil, C_Timer
+    local loading=true
+    C_Timer={After=function(_,fn) assert(not later); later=fn end}
+    P.nearestService=function(role,redraw)
+        ready=redraw or ready
+        if loading then return nil,"loading" end
+        return {name=role,zone="Town",x=.35,y=.45,map=1429}
+    end
     local marked
     P.nearestVendor = function(ids)
         if ids and ids[1] then return {name="Merchant "..ids[1],zone="Town",x=.35,y=.45,map=1429} end
@@ -1157,6 +1166,36 @@ local function shopping(drawer)
     end}
     setup(drawer)
     assert(not row("water").waypoint:IsVisible() and not row("water").action:IsVisible())
+    bags.condition=86
+    bags.items[999]={name="Broken Fang",count=2,junk=true}
+    refresh(); step(.04)
+    assert(ready and row("bank").waypoint.disabled)
+    row("bank").waypoint:Click(); assert(not marked)
+    local height,alpha=panel:GetHeight(),row("repair"):GetAlpha()
+    loading=false
+    ready()
+    if drawer then
+        assert(panel:GetHeight()==height and row("repair"):GetAlpha()==alpha and later,
+            "finishing directions must not snap incoming rows")
+    end
+    step(.3)
+    if later then local finish=later; later=nil; finish() end
+    assert(not later)
+    C_Timer=timer
+    local execute=P.execute
+    P.execute=function() error("a waypoint must never trigger a transaction") end
+    for key,role in pairs({repair="REPAIR",junk="VENDOR",bank="BANKER"}) do
+        local r=row(key)
+        assert(r.action:IsVisible() and r.waypoint:IsVisible() and not r.waypoint.disabled,key)
+        assert(r.waypoint:GetRight()<=r.action:GetLeft(),key)
+        r.waypoint:Click()
+        assert(marked==role and row(key)==r,key)
+    end
+    marked=nil
+    P.execute=execute
+    bags.items[999],bags.condition=nil,100
+    refresh(); step(.3)
+    if not drawer then assert(not row("repair").waypoint:IsVisible() and not row("junk").waypoint:IsVisible()) end
     bags.class="PRIEST"; refresh()
     local water=row("water")
     assert(water.info:IsVisible() and water.info.tip:find("innkeeper"))
@@ -1181,7 +1220,8 @@ local function shopping(drawer)
     assert(arrow:IsVisible() and arrow.tip:find("TomTom") and row("ammo").info:IsVisible())
     marked=nil; arrow:Click()
     assert(not marked and row("ammo").waypoint==arrow)
-    P.nearestVendor,TomTom=nearest,navigation
+    panel:Hide(); ready(); assert(not panel:IsShown(),"directions cannot reopen a hidden panel")
+    P.nearestVendor,TomTom,P.nearestService,GetLibQuestieDB=nearest,navigation,service,provider
 end
 
 local function merchant(drawer)

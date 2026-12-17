@@ -37,7 +37,7 @@ local auctioneers = {
     8673,8724,9856, 8674,8722, 8672,8721,15675,15676,15682,15683,15684,15686, -- Horde
     8661,9857,9858,15677,15681,257037,258878, -- neutral towns and supply camps
 }
--- Quickcoin is neutral, but the Barrens and Redridge supply camps are not.
+-- Quickcoin and the bank shipment are neutral, but their supply camps are not.
 local campFaction = {[17]="H", [44]="A"}
 
 -- QuestieDB contract 6 stores these tables as source strings. Read only the
@@ -69,6 +69,7 @@ local function project(map, zone, point)
     local continent, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x,y))
     if not continent or not pos then return end
     local wx,wy = pos:GetXY()
+    if type(wx)~="number" or type(wy)~="number" then return end
     return {continent=continent, wx=wx, wy=wy, map=map, x=x, y=y, zone=zone}
 end
 
@@ -90,7 +91,7 @@ local function locations(id)
                 for _,point in ipairs(array(points)) do
                     local spot = project(map, info.name, point)
                     if spot then
-                        spot.side = id==258878 and campFaction[area] or side
+                        spot.side = (id==258878 or id==258880) and campFaction[area] or side
                         spot.name = name
                         result[#result+1] = spot
                     end
@@ -120,7 +121,8 @@ local function position()
     if not player or not side then return end
     local continent, pos = C_Map.GetWorldPosFromMapPos(map,player)
     if not continent or not pos then return end
-    return side,continent,pos:GetXY()
+    local x,y = pos:GetXY()
+    if type(x)=="number" and type(y)=="number" then return side,continent,x,y end
 end
 
 local function closest(ids, resolve, side, continent, x, y)
@@ -139,14 +141,27 @@ local function closest(ids, resolve, side, continent, x, y)
     end
 end
 
-local function nearest(ids, allowAuction, side, continent, x, y)
-    if not db then
-        local lib = assert(GetLibQuestieDB(6,addon,warning))
-        assert(type(lib.Item.vendors) == "function" and type(lib.Npc.name) == "function"
-            and type(lib.Npc.spawns) == "function" and type(lib.Npc.friendlyToFaction) == "function")
-        maps = areaMaps(lib)
-        db = lib
+local function connect()
+    local lib = assert(GetLibQuestieDB(6,addon,warning))
+    assert(type(lib.Item.vendors) == "function" and type(lib.Npc.name) == "function"
+        and type(lib.Npc.spawns) == "function" and type(lib.Npc.friendlyToFaction) == "function")
+    maps = areaMaps(lib)
+    db = lib
+end
+
+local function ready()
+    if unavailable then return false end
+    if not GetLibQuestieDB then
+        if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("QuestieDB") then
+            unavailable = true
+        end
+        return
     end
+    if not db and not pcall(connect) then unavailable = true end
+    return not unavailable
+end
+
+local function nearest(ids, allowAuction, side, continent, x, y)
     local vendor = closest(ids,sellers,side,continent,x,y)
     if vendor or not allowAuction then return vendor end
     local auctioneer = closest(auctioneers,locations,side,continent,x,y)
@@ -155,18 +170,75 @@ local function nearest(ids, allowAuction, side, continent, x, y)
 end
 
 function P.nearestVendor(ids, allowAuction)
-    if unavailable or not ids or not ids[1] then return end
-    if not GetLibQuestieDB then
-        if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("QuestieDB") then
-            unavailable = true
-        end
-        return
-    end
+    if not ids or not ids[1] or not ready() then return end
     -- Player positions may temporarily be inaccessible. Retry those normally.
-    local ready,side,continent,x,y = pcall(position)
-    if not ready or not side then return end
+    local positioned,side,continent,x,y = pcall(position)
+    if not positioned or not side then return end
     -- Do not keep invoking a broken provider every time the list redraws.
     local ok,target = pcall(nearest,ids,allowAuction,side,continent,x,y)
     if not ok then unavailable = true end
     if not unavailable then return target end
+end
+
+-- Forever lists these merchants year-round, even when the fair or
+-- holiday is over. Use permanent shops for junk, not event stalls.
+local temporary = {
+    [14844]=true,[14860]=true, -- Darkmoon Faire
+    [15353]=true,[15354]=true, -- Hallow's End
+    [15864]=true,[15898]=true,[15909]=true, -- Lunar Festival
+    [13418]=true,[13430]=true,[13431]=true,[13432]=true,[13434]=true,[13436]=true, -- Winter Veil
+    [14961]=true,[14962]=true,[14963]=true,[14964]=true,[15124]=true,[15125]=true,
+    [216902]=true,[216924]=true,
+}
+
+-- QuestieDB has item-to-seller lists, but no service-to-NPC index. Build
+-- one for the session on first demand. Spread both flag reads and map
+-- projections over frames; a partial index could send players too far.
+local services, indexing, failed
+local function indexServices(redraw)
+    indexing = true
+    local ids, masks, at = nil, nil, 1
+    local result = {VENDOR={}, REPAIR={}, BANKER={}}
+    local function batch()
+        if not ids then
+            ids = db.Npc.GetAllIds()
+            masks = db.Enum.npcFlags
+        end
+        for i=at,math.min(at+199,#ids) do
+            local id = ids[i]
+            local flags = db.Npc.npcFlags(id) or 0
+            if flags~=0 and not temporary[id] then
+                for role,list in pairs(result) do
+                    if math.floor(flags/masks[role])%2==1 and #locations(id)>0 then
+                        list[#list+1]=id
+                    end
+                end
+            end
+            at=i+1
+        end
+        return at>#ids
+    end
+    local function advance()
+        local ok, done = pcall(batch)
+        if ok and not unavailable and not done then
+            C_Timer.After(0,advance)
+            return
+        end
+        indexing = false
+        if ok and not unavailable then services = result else failed = true end
+        if redraw then redraw() end
+    end
+    C_Timer.After(0,advance)
+end
+
+function P.nearestService(role, redraw)
+    if not ready() or failed then return nil,"unavailable" end
+    if not services then
+        if not indexing then indexServices(redraw) end
+        return nil,"loading"
+    end
+    local ok,side,continent,x,y = pcall(position)
+    if ok and side and services[role] then
+        return closest(services[role],locations,side,continent,x,y)
+    end
 end

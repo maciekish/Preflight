@@ -12,7 +12,7 @@ By default, the checklist opens as you approach a flight master, head out of a c
 
 ## What it checks
 
-- **In town:** repairs, free bag space, junk to sell and crafting materials to bank.
+- **In town:** repairs, free bag space, junk to sell, plus spare materials and other classes’ spell reagents to bank.
 - **Supplies:** drinks, potions, class reagents and food your last called pet can eat, even while you fly.
 - **Ammo:** how many full stacks you have across all your bags, plus any leftovers of the wrong type.
 - **Professions:** tools, fishing gear, camp supplies and soulbound items you can disenchant.
@@ -29,7 +29,7 @@ A price with **≈** is an estimate. Preflight remembers the last price for your
 
 Nothing is bought, sold, repaired or deposited without a click. Prefer a second click? Turn on **Settings → Town → Confirm actions**. Disenchanting is a reminder only.
 
-Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** beside it to mark the nearest known seller on your continent. If no seller is known for a tradeable supply, the arrow can point to a nearby auctioneer instead. Both addons are optional. Hover over a dim arrow to see what’s missing.
+Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** beside it to mark the nearest known seller on your continent. **Repair gear**, **Sell junk** and **Bank reagents** have their own arrows to a repairer, merchant or banker. If no seller is known for a tradeable supply, the arrow can point to a nearby auctioneer instead. Both addons are optional. Hover over a dim arrow to see what’s missing.
 
 With dual talents, **Settings → Talent build** follows your active build or lets you prepare for another one without switching. Class supplies, pet food and water can have different targets for each build.
 

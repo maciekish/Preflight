@@ -5,47 +5,47 @@ local L = P.L
 -- are suggestions in Checks, not permanent warnings on the flight deck.
 local classes = {
     MAGE = {
-        {6, 17056, 5, "Study / Slow Fall"},
-        {20, 17031, 3, "Teleport"},
-        {40, 17032, 3, "Portals"},
-        {56, 17020, 5, "Arcane Brilliance", optional=true},
+        {6, 17056, 5, "Study / Slow Fall", reagent=true},
+        {20, 17031, 3, "Teleport", reagent=true},
+        {40, 17032, 3, "Portals", reagent=true},
+        {56, 17020, 5, "Arcane Brilliance", reagent=true, optional=true},
     },
     PRIEST = {
-        {34, 17056, 5, "Levitate"},
-        {48, 17028, 5, "Prayer of Fortitude I", optional=true},
-        {56, 17029, 5, "Higher prayers", optional=true},
+        {34, 17056, 5, "Levitate", reagent=true},
+        {48, 17028, 5, "Prayer of Fortitude I", reagent=true, optional=true},
+        {56, 17029, 5, "Higher prayers", reagent=true, optional=true},
     },
     DRUID = {
-        {20, 17034, 2, "Rebirth I", untilLevel=30},
-        {30, 17035, 2, "Rebirth II", untilLevel=40},
-        {40, 17036, 2, "Rebirth III", untilLevel=50},
-        {50, 17037, 2, "Rebirth IV", untilLevel=60},
-        {60, 17038, 2, "Rebirth V"},
-        {50, 17021, 5, "Gift of the Wild I", optional=true, untilLevel=60},
-        {60, 17026, 5, "Gift of the Wild II", optional=true},
+        {20, 17034, 2, "Rebirth I", reagent=true, untilLevel=30},
+        {30, 17035, 2, "Rebirth II", reagent=true, untilLevel=40},
+        {40, 17036, 2, "Rebirth III", reagent=true, untilLevel=50},
+        {50, 17037, 2, "Rebirth IV", reagent=true, untilLevel=60},
+        {60, 17038, 2, "Rebirth V", reagent=true},
+        {50, 17021, 5, "Gift of the Wild I", reagent=true, optional=true, untilLevel=60},
+        {60, 17026, 5, "Gift of the Wild II", reagent=true, optional=true},
     },
     SHAMAN = {
         {4, 5175, 1, "Earth Totem", optional=true, tool=true},
         {10, 5176, 1, "Fire Totem", optional=true, tool=true},
         {20, 5177, 1, "Water Totem", optional=true, tool=true},
         {30, 5178, 1, "Air Totem", optional=true, tool=true},
-        {22, 17057, 3, "Water Breathing", optional=true},
-        {28, 17058, 3, "Water Walking", optional=true},
-        {30, 17030, 2, "Reincarnation"},
+        {22, 17057, 3, "Water Breathing", reagent=true, optional=true},
+        {28, 17058, 3, "Water Walking", reagent=true, optional=true},
+        {30, 17030, 2, "Reincarnation", reagent=true},
     },
     PALADIN = {
-        {30, 17033, 2, "Divine Intervention", optional=true},
-        {52, 21177, 10, "Greater Blessings"},
+        {30, 17033, 2, "Divine Intervention", reagent=true, optional=true},
+        {52, 21177, 10, "Greater Blessings", reagent=true},
     },
     ROGUE = {
         {15, 5060, 1, "Pick Lock", tool=true},
-        {22, 5140, 5, "Vanish"},
-        {34, 5530, 5, "Blind"},
+        {22, 5140, 5, "Vanish", reagent=true},
+        {34, 5530, 5, "Blind", reagent=true},
     },
     WARLOCK = {
         {10, 6265, 3, "Summons and stones"},
-        {50, 5565, 1, "Inferno", optional=true},
-        {60, 16583, 1, "Ritual of Doom", optional=true},
+        {50, 5565, 1, "Inferno", reagent=true, optional=true},
+        {60, 16583, 1, "Ritual of Doom", reagent=true, optional=true},
     },
     WARRIOR = {
         {4, 5631, 2, "Rage", untilLevel=25, optional=true},
@@ -55,6 +55,19 @@ local classes = {
     -- Hunters get live, diet-aware food and weapon-aware ammo checks.
     HUNTER = {},
 }
+
+-- Index only spell components, not tools, potions or soulbound shards.
+-- Light Feathers have two users; levels and reminder switches don't change that.
+P.spellReagents = {}
+for class, rows in pairs(classes) do
+    for _, row in ipairs(rows) do
+        if row.reagent then
+            local id = row[2]
+            P.spellReagents[id] = P.spellReagents[id] or {}
+            P.spellReagents[id][class] = true
+        end
+    end
+end
 
 local function tier(level, tiers)
     for _, t in ipairs(tiers) do

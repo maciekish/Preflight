@@ -517,6 +517,35 @@ eq(rows.wrongAmmo.value,"Clear")
 db.enabled.ammo=true; scan(); eq(rows.ammo.ok,false,"no matching bag still fails refill")
 eq(rows.wrongAmmo.ok,true)
 
+-- Spell reagents can be useful to another class without being marked
+-- as crafting materials. Keep the player's own, even with alerts off.
+do
+    define(17057,15,0,1,20,1,false,7)
+    define(17058,15,0,1,20,1,false,7)
+    reset("HUNTER",35)
+    bags[0]={size=16,{17058,1},{17057,3}}
+    scan()
+    eq(rows.bank.tip,"1x Item 17058\n3x Item 17057","Fish Oil and Shiny Fish Scales")
+    eq(rows.bank.value,"Types: 2"); eq(rows.junk.ok,true)
+    db.pack={17057}; scan()
+    eq(rows.bank.tip,"1x Item 17058","keep the entire Pack list stack")
+    unknown=17058; scan()
+    eq(model.loading,true); eq(rows.bank.townItems,nil)
+    reset("SHAMAN",35)
+    bags[0]={size=16,{17058,1},{17057,3},{17030,2}}
+    db.enabled.i17030=false; scan()
+    eq(rows.bank.ok,true,"optional and disabled class spells still use their reagents")
+    level=5; scan(); eq(rows.bank.ok,true,"keep before the spell unlocks")
+    for _,owner in ipairs({"MAGE","PRIEST","HUNTER"}) do
+        reset(owner,40)
+        db.enabled.i17056=false
+        bags[0]={size=16,{17056,3},{5175,1},{5060,1},{5633,1},{6265,1}}
+        scan()
+        eq(rows.bank.ok,owner~="HUNTER","shared Light Feather: "..owner)
+        if owner=="HUNTER" then eq(rows.bank.tip,"3x Item 17056","no tools, potions or soul shards") end
+    end
+end
+
 reset("MAGE",45)
 bags[0]={size=8,{17056,5},{8766,2},{8078,2},{1645,20},{500,1},{999,3},{998,3},{4470,2}}
 scan()

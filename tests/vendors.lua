@@ -1,6 +1,6 @@
 -- Load the optional adapter alone so its mocks cannot change the checklist.
 local previous = {}
-local names = {"C_Map", "GetLibQuestieDB", "CreateVector2D", "UnitFactionGroup", "Enum", "C_AddOns"}
+local names = {"C_Map", "GetLibQuestieDB", "CreateVector2D", "UnitFactionGroup", "Enum", "C_AddOns", "C_Timer"}
 for _,key in ipairs(names) do previous[key] = _G[key] end
 local P
 local function reload()
@@ -152,6 +152,67 @@ assert(not P.nearestVendor({0}) and not P.nearestVendor({}) and not P.nearestVen
 faction="Horde"; assert(nectar().name=="Enemy")
 assert(bandage().name=="Auctioneer Leeka")
 faction="Neutral"; assert(not nectar())
+
+-- Build one service index on demand, in small chunks. Do not mark the
+-- first match while a closer one may still be waiting to be indexed.
+faction="Alliance"
+npcs[15354]={"Event vendor","AH",{[12]={{40,65}}}}
+npcs[54]={"Smith","A",{[12]={{43,65}}}}
+npcs[55]={"Tinker","AH",{[12]={{67,65}}}}
+npcs[56]={"Banker","AH",{[12]={{41,65}}}}
+npcs[258880]={"Shipment","AH",{[44]={{55,65}},[17]={{50,65}}}}
+local ids={15354,1,2,3,4,5,54,55,56,8670,258880}
+for i=1,600 do ids[#ids+1]=10000+i end
+ids[#ids+1]=6
+local flags={[15354]=4,[1]=16388,[2]=16388,[3]=16388,[4]=16388,[5]=16388,[6]=5,
+    [54]=16388,[55]=16384,[56]=256,[8670]=4096,[258880]=256}
+local queued, runs, redraws, checked = {},0,0,0
+C_Timer={After=function(_,fn) queued[#queued+1]=fn end}
+local function finish()
+    while #queued>0 do assert(#queued==1); table.remove(queued,1)() end
+end
+local function redraw() redraws=redraws+1 end
+db.Enum={npcFlags={VENDOR=4,REPAIR=16384,BANKER=256}}
+db.Npc.GetAllIds=function() runs=runs+1; return ids end
+db.Npc.npcFlags=function(id) checked=checked+1; return flags[id] end
+assert(not P.nearestService("REPAIR",redraw))
+assert(not P.nearestService("VENDOR",redraw))
+assert(#queued==1 and checked<#ids and redraws==0)
+finish()
+assert(redraws==1 and runs==1 and checked==#ids)
+assert(P.nearestService("REPAIR").name=="Smith","skip closer merchant, enemy, dungeon and other continent")
+assert(P.nearestService("VENDOR").name=="Other zone","skip the closer holiday vendor")
+assert(P.nearestService("BANKER").name=="Banker")
+count=projections
+player={.67,.65}
+assert(P.nearestService("REPAIR").name=="Tinker")
+assert(P.nearestService("VENDOR").name=="Smith","repair alone is not a vendor")
+assert(projections==count+2 and checked==#ids and #queued==0,"reuse service locations, not distances")
+player={.55,.65}
+assert(P.nearestService("BANKER").map==1433)
+faction="Horde"; assert(P.nearestService("BANKER").map==1429)
+assert(P.nearestService("REPAIR").name=="Tinker","nearer neutral smith beats a distant Horde one")
+player={.40,.65}
+assert(P.nearestService("REPAIR").name=="Enemy","use the same NPC when friendly to the current faction")
+player={.5,.65,map=1413}
+assert(P.nearestService("BANKER").map==1413 and P.nearestService("VENDOR").name=="Distant")
+faction="Alliance"; assert(not P.nearestService("BANKER"),"no Alliance bank on this continent")
+player=nil; assert(not P.nearestService("REPAIR"))
+local projection=C_Map.GetWorldPosFromMapPos
+player={.4,.65}
+C_Map.GetWorldPosFromMapPos=function() return 0,CreateVector2D(nil,nil) end
+assert(not P.nearestService("REPAIR") and not P.vendorUnavailable(),"unavailable world coordinates")
+C_Map.GetWorldPosFromMapPos=projection
+assert(P.nearestService("REPAIR").name=="Smith","retry after map transition")
+reload()
+db.Npc.npcFlags=function(id) if id==6 then error("broken flag read") end; return flags[id] end
+assert(not P.nearestService("REPAIR",redraw)); finish()
+assert(redraws==2 and not P.nearestService("REPAIR") and #queued==0,"no partial index or endless retries")
+assert(nectar(),"optional service failure must not disable item pins")
+reload()
+db.Npc.GetAllIds=nil
+assert(not P.nearestService("VENDOR",redraw)); finish()
+assert(nectar(),"older service API missing, item directions remain available")
 faction="Alliance"
 assert(not P.nearestVendor({500}) and P.vendorUnavailable(),"database errors must not break the host")
 assert(not nectar(),"cached vendors must not survive a compatibility failure")

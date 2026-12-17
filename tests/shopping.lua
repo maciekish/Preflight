@@ -7,6 +7,8 @@ function P.nearestVendor(ids,allowAuction)
     if ids and ids[1]==1710 and vendor then return vendor end
     if allowAuction then return market end
 end
+local services={}
+function P.nearestService(role) return services[role],unavailable and "unavailable" end
 local supplies = {}
 for _,id in ipairs({5631,5633,13442,1251,3530,6450,8544,14530,118,858,929,1710,3928,13446,2455}) do
     supplies[id]={0,0,5,25}
@@ -41,6 +43,11 @@ assert(disabled and both:find("QuestieDB + TomTom",1,true))
 local info,missing,dim=tips(5633)
 assert(info and info:find("auction house") and dim and missing:find("QuestieDB + TomTom",1,true),
     "Great Rage Potion should have a waypoint hint even without addons")
+local repair, junk, bank={on=true,key="repair"},{on=true,key="junk"},{on=true,key="bank"}
+for _,r in ipairs({repair,junk,bank}) do
+    local _,help,inactive=P.shoppingTips(r)
+    assert(inactive and help:find("QuestieDB + TomTom",1,true),"missing service arrow: "..r.key)
+end
 local rune={on=true,id=17031}
 target={name="Rune seller",map=1453,zone="Stormwind",x=.345,y=.567}
 local info,tip=tips(17031)
@@ -107,6 +114,27 @@ P.navigate(rune)
 assert(calls[1]==TomTom and calls[2]==1453 and calls[3]==.4 and calls[4]==.567)
 assert(calls[5].silent and calls[5].crazy and not calls[5].persistent)
 assert(arrow[1]==TomTom and arrow[3]==15 and arrow[4]=="Rune seller")
+services.REPAIR={name="Smith",map=1429,zone="Elwynn",x=.43,y=.65}
+services.VENDOR={name="Innkeeper",map=1429,zone="Elwynn",x=.44,y=.65}
+services.BANKER={name="Banker",map=1453,zone="Stormwind",x=.64,y=.80}
+calls=nil
+assert(select(2,P.shoppingTips(repair)):find("Smith") and not calls)
+TomTom=nil
+local _,location,inactive=P.shoppingTips(repair)
+assert(inactive and location:find("Smith") and location:find("TomTom"))
+P.navigate(repair); assert(not calls)
+TomTom=tom
+services.REPAIR.x=.57
+P.navigate(repair)
+assert(calls[3]==.57 and calls[5].title=="Smith" and calls[5].persistent==false)
+P.navigate(junk); assert(calls[5].title=="Innkeeper")
+P.navigate(bank); assert(calls[5].title=="Banker")
+calls=nil
+repair.ok=true; junk.on=false
+P.navigate(repair); P.navigate(junk)
+assert(not calls and not P.shoppingTips(repair) and not P.shoppingTips(junk))
+services={}
+assert(select(3,P.shoppingTips(bank)) and select(2,P.shoppingTips(bank)):find("No known location"))
 local oldPrint=print
 print=function(s) failure=s end
 TomTom.AddWaypoint=function() error("unavailable") end
@@ -119,6 +147,6 @@ unavailable=true
 assert(tips(1708):find("innkeeper") and tips(1708):find("updates") and not select(2,tips(1708)))
 assert(tips(17031):find("Vendor locations unavailable"))
 assert(tips(6450):find("updates") and not select(2,tips(6450)))
-assert(not P.shoppingTips({on=true,key="junk"}))
+assert(select(2,P.shoppingTips({on=true,key="junk"})):find("updates"))
 print=oldPrint
 print("PASS: optional vendor hints, waypoint selection, stale targets and failures")

@@ -128,9 +128,18 @@ function P.panel(db, refresh, open)
         end
         refresh()
     end
+    local function directionsReady()
+        if not f:IsShown() or f:IsClosing() or f:IsDeparting() then return end
+        -- A full repaint would interrupt a slide or an incoming row.
+        if f:GetScript("OnUpdate") or f.viewport:GetScript("OnUpdate") then
+            C_Timer.After(.2,directionsReady)
+        else
+            draw()
+        end
+    end
     local function describe(row)
         local sub = not row.ok and row.hint or (row.id and row.section ~= "Pack" and row.tip)
-        local info, waypoint, disabled = P.shoppingTips(row)
+        local info, waypoint, disabled = P.shoppingTips(row,directionsReady)
         local action = row.action
         local coins = P.priceText(row)
         if coins then sub = coins end

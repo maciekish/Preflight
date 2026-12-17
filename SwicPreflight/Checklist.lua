@@ -117,7 +117,7 @@ function P.checklist(s, db)
     add("Display", "enter", L("Show on entering rest"), L("Also open in town or when logging in rested."), false)
     add("Display", "hide", L("Auto-close when clear"), L("Play the takeoff animation and collapse the checklist when the last task clears."), true)
     add("Town", "confirmActions", L("Confirm actions"), L("Click twice to buy, sell, repair or bank items."), false)
-    local bank = add("Town", "bank", L("Bank reagents"), L("Crafting materials still carried. Active supplies are kept."), true)
+    local bank = add("Town", "bank", L("Bank reagents"), L("Bank spare crafting materials and other classes’ spell reagents. Keep active supplies."), true)
     local junk = add("Town", "junk", L("Sell junk"), L("Poor-quality items with a vendor price. Tracked items are kept."), true)
     local disenchant
     if s.disenchant then

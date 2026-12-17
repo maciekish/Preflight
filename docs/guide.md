@@ -34,9 +34,13 @@ The buttons to the right of an item are directions, action and information, foll
 - **Buy** shows the item, amount and price. A click buys at most one permitted transaction, rounded up to a vendor bundle. A large shortage may take several clicks. Preflight checks the live offer again before spending. An upgrade notice appears only in the ammo purchase tooltip.
 - **Disenchant soulbound items** lists candidates for enchanters. It cannot disenchant or destroy an item.
 
+An item does not have to be junk to free up a bag slot. **Bank reagents** also lists known spell components for other classes. A Hunter can stash Fish Oil and Shiny Fish Scales, while a Shaman keeps both even with those supply checks off. Add an item to your Pack list to carry it instead. These components never go into **Sell junk**.
+
 ## Finding a vendor
 
 Hover over the circled i on a missing item for a shopping hint. QuestieDB (contract 6) adds a name and coordinates when it knows a friendly seller. Install TomTom as well to get a separate arrow to the left of the i. Click it to set a temporary waypoint. Preflight never changes your destination automatically.
+
+For **Repair gear**, **Sell junk** and **Bank reagents**, hover over the arrow itself. It points to the closest known friendly repairer, merchant or banker on your continent. The first lookup can take a moment. The arrow checks your position again when clicked and never performs the action beside it. Distances are straight-line, not travel routes. A roaming or seasonal NPC may not be present.
 
 The nearest seller is measured in a straight line on the same continent. Stock, reputation and the route there can vary. Ammo directions find sellers of standard arrows or shot, not a particular grade. Use a personal item link to look for an exact item. A dim arrow explains missing addons. If the database is incompatible, the info tooltip suggests updates and Preflight stops querying it until reload.
 

@@ -67,7 +67,6 @@ P.translations.plPL = {
     ["Use a valid item link, item ID or cached name."] = "Podaj link, ID lub znaną grze nazwę przedmiotu.",
     ["Enter a quantity from 1 to 99999."] = "Podaj liczbę od 1 do 99999.",
     ["Item #%d"] = "Przedmiot nr %d",
-    ["Open after combat."] = "Otwórz po walce.",
     ["Drawer layout"] = "Rozwijany pasek",
     ["Keep a compact bar on screen. Expand it to see remaining checks."] = "Na ekranie pozostaje niewielki pasek. Rozwiń go, aby zobaczyć, co zostało do zrobienia.",
     ["Minimap button"] = "Przycisk na minimapie",

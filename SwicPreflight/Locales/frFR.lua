@@ -67,7 +67,6 @@ P.translations.frFR = {
     ["Use a valid item link, item ID or cached name."] = "Utilisez un lien d’objet, un ID ou un nom connu du jeu.",
     ["Enter a quantity from 1 to 99999."] = "Saisissez une quantité de 1 à 99999.",
     ["Item #%d"] = "Objet nº %d",
-    ["Open after combat."] = "Ouvrez la liste après le combat.",
     ["Drawer layout"] = "Barre dépliable",
     ["Keep a compact bar on screen. Expand it to see remaining checks."] = "Une barre compacte reste à l’écran. Dépliez-la pour voir les vérifications restantes.",
     ["Minimap button"] = "Bouton de la minicarte",

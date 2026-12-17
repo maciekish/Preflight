@@ -67,7 +67,6 @@ P.translations.deDE = {
     ["Use a valid item link, item ID or cached name."] = "Gib einen gültigen Itemlink, eine ID oder einen bekannten Namen an.",
     ["Enter a quantity from 1 to 99999."] = "Gib eine Menge von 1 bis 99999 ein.",
     ["Item #%d"] = "Gegenstand Nr. %d",
-    ["Open after combat."] = "Nach dem Kampf öffnen.",
     ["Drawer layout"] = "Ausklappbare Leiste",
     ["Keep a compact bar on screen. Expand it to see remaining checks."] = "Eine schmale Leiste bleibt auf dem Bildschirm. Klappe sie aus, um die offenen Punkte zu sehen.",
     ["Minimap button"] = "Minikarten-Button",

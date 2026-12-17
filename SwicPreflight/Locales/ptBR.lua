@@ -67,7 +67,6 @@ P.translations.ptBR = {
     ["Use a valid item link, item ID or cached name."] = "Use um link, ID ou nome de item em cache.",
     ["Enter a quantity from 1 to 99999."] = "Informe uma quantidade de 1 a 99999.",
     ["Item #%d"] = "Item nº %d",
-    ["Open after combat."] = "Abra após o combate.",
     ["Drawer layout"] = "Barra expansível",
     ["Keep a compact bar on screen. Expand it to see remaining checks."] = "Mantém uma barra compacta na tela. Expanda a barra para ver as pendências.",
     ["Minimap button"] = "Botão do minimapa",

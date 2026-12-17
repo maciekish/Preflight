@@ -1,5 +1,4 @@
 local _, P = ...
-local L = P.L
 local events = CreateFrame("Frame")
 local panel, db, resting, pending, scheduled, waiting
 local lastWarning, warnedAt, approachWarning
@@ -67,7 +66,7 @@ local function refresh(key)
             startMoving()
         end
     end
-    if not inWorld or not panel or InCombatLockdown() then return end
+    if not inWorld or not panel then return end
     if pending and not stillRelevant() then pending = nil end
     local visible = tracking()
     if not visible and not pending and not P.merchantOpen then
@@ -76,7 +75,8 @@ local function refresh(key)
     end
     -- The bar and any reminder share one scan. Only an explicit tab opens it.
     local model = read()
-    if shouldRemind(model) then
+    -- Defer automatic opens, not player input or visible checklist updates.
+    if not InCombatLockdown() and shouldRemind(model) then
         panel:Display(model, 1, true)
         P.playReminder(db)
     elseif visible then
@@ -151,10 +151,6 @@ local function open(index)
     if not panel then return end
     pending = nil
     if not index and panel:IsShown() and not panel:IsDeparting() then panel:Hide(); return end
-    if InCombatLockdown() then
-        print("Preflight: " .. L("Open after combat."))
-        return
-    end
     panel:Display(read(), index or 1, false)
 end
 

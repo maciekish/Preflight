@@ -899,11 +899,30 @@ SlashCmdList.SWICPREFLIGHT("  ChEcKs  "); eq(lastTab,2)
 SlashCmdList.SWICPREFLIGHT("pack"); eq(lastTab,3)
 SlashCmdList.SWICPREFLIGHT("reset"); eq(lastTab,1); eq(resets,1)
 SwicPreflight_Toggle(); eq(shown,false)
-local realPrint,notice=print
-print=function(text) notice=text end
-combat=true; SwicPreflight_Toggle(); combat=false
-print=realPrint
-eq(notice,"Preflight: Open after combat."); eq(shown,false)
+-- Combat only suppresses automatic opens. A player who checks manually
+-- has dealt with the queued warning, even if they close before combat ends.
+clock=clock+61
+bags[0][1]={999,1}
+combat=true; crossing(true); crossing(false)
+eq(shown,false); eq(pops,4); eq(dings,4)
+SwicPreflight_Toggle(); eq(shown,true,"compartment opens in combat")
+eq(latest.missing,1); eq(lastTab,1)
+bags[0][1]=nil; fire("BAG_UPDATE_DELAYED"); flush()
+eq(latest.missing,0,"visible checklist refreshes in combat")
+SwicPreflight_Toggle(); eq(shown,false)
+db.enabled.drawer=true
+open(1); eq(shown,true,"drawer expands in combat")
+open(); eq(shown,false)
+open(); eq(shown,true,"minimap opens in combat")
+open(2); eq(lastTab,2,"gear and minimap settings in combat")
+SlashCmdList.SWICPREFLIGHT("pack"); eq(lastTab,3)
+SlashCmdList.SWICPREFLIGHT(""); eq(shown,false)
+SlashCmdList.SWICPREFLIGHT(""); eq(shown,true,"slash opens in combat")
+SwicPreflight_Toggle(); eq(shown,false)
+db.enabled.drawer=false
+bags[0][1]={999,1}
+combat=false; fire("PLAYER_REGEN_ENABLED"); flush()
+eq(pops,4,"no second reminder after manual check"); eq(dings,4); eq(shown,false)
 
 -- A cancelled crossing must not pop later, and an arrival is opt-in.
 bags[0][1]={999,1}; clock=clock+61
@@ -983,6 +1002,18 @@ eq(pops,7,"no stale in-flight reminder")
 crossing(true); crossing(false)
 eq(pops,8,"normal reminders resume after landing")
 eq(dings,pops,"one chime per automatic reminder and none on refresh")
+-- A still-relevant shortage that wasn't opened manually should trigger
+-- exactly once when combat ends, regardless of the display mode.
+for _,drawer in ipairs({false,true}) do
+    shown=false; db.enabled.drawer=drawer; clock=clock+65
+    local before=pops
+    combat=true; crossing(true); crossing(false)
+    eq(shown,false); eq(pops,before); eq(dings,before)
+    combat=false; fire("PLAYER_REGEN_ENABLED"); flush()
+    eq(shown,true); eq(pops,before+1); eq(dings,before+1)
+    fire("BAG_UPDATE_DELAYED"); flush()
+    eq(pops,before+1); eq(dings,before+1)
+end
 -- In floating-window mode the UI can stay hidden throughout the pet call.
 reset("HUNTER",35); db.enabled.drawer=false; SwicPreflightDB=db; shown=false
 bags[0]={size=16,free=14,{117,2},{1645,5}}

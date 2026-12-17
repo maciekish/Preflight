@@ -67,7 +67,6 @@ P.translations.esES = {
     ["Use a valid item link, item ID or cached name."] = "Usa un enlace, un ID o un nombre en caché.",
     ["Enter a quantity from 1 to 99999."] = "Indica una cantidad de 1 a 99999.",
     ["Item #%d"] = "Objeto n.º %d",
-    ["Open after combat."] = "Ábrelo después del combate.",
     ["Drawer layout"] = "Barra desplegable",
     ["Keep a compact bar on screen. Expand it to see remaining checks."] = "Mantiene una barra compacta en pantalla. Despliégala para ver las tareas pendientes.",
     ["Minimap button"] = "Botón del minimapa",

@@ -4,7 +4,7 @@
 
 Preflight gives you a chance to stock up before you leave town in World of Warcraft: Forever. You choose what to check, how much to carry and when to be reminded, separately for each character.
 
-By default, the checklist opens as you approach a flight master, head out of a capital or leave a resting area. You can switch each reminder off separately. If you’re ready, it stays closed. It waits until combat ends and won’t repeat the same reminder within a minute. Prefer to check for yourself? Turn off automatic reminders and type `/preflight` whenever you like.
+By default, the checklist opens as you approach a flight master, head out of a capital or leave a resting area. You can switch each reminder off separately. If you’re ready, it stays closed. Automatic reminders wait until combat ends and won’t repeat within a minute. You can open the checklist yourself during combat. Prefer to check for yourself? Turn off automatic reminders and type `/preflight` whenever you like.
 
 ![Default drawer preview with five remaining checks](docs/default-drawer.png)
 
@@ -41,7 +41,7 @@ Completed tasks get a green check over their game icon. Prefer the original symb
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.7) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.2 or newer for paired previews and illustrated frames.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.8) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.3 or newer for paired previews and illustrated frames.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

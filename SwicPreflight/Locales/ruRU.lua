@@ -67,7 +67,6 @@ P.translations.ruRU = {
     ["Use a valid item link, item ID or cached name."] = "Укажите ссылку, ID или известное игре название.",
     ["Enter a quantity from 1 to 99999."] = "Введите количество от 1 до 99999.",
     ["Item #%d"] = "Предмет № %d",
-    ["Open after combat."] = "Откройте после боя.",
     ["Drawer layout"] = "Раскрывающаяся панель",
     ["Keep a compact bar on screen. Expand it to see remaining checks."] = "На экране остаётся компактная панель. Разверните её, чтобы увидеть оставшиеся пункты.",
     ["Minimap button"] = "Кнопка на миникарте",

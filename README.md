@@ -32,7 +32,7 @@ A price with **≈** is an estimate. Preflight remembers the last price for your
 
 Nothing is bought, sold, repaired or deposited without a click. Prefer a second click? Turn on **Settings → Town → Confirm actions**. Disenchanting is a reminder only.
 
-Hover over the **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** beside it to mark the nearest known seller on your continent. **Repair gear**, **Sell junk** and **Bank reagents** have their own arrows to a repairer, merchant or banker. If no seller is known for a tradeable supply, the arrow can point to a nearby auctioneer instead. Both addons are optional. Hover over a dim arrow to see what’s missing.
+Hover over **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) and [TomTom](https://www.curseforge.com/wow/addons/tomtom), click the **arrow** to mark the nearest known seller on your continent. For **Arrows** and **Shot**, hover over the arrow itself when a seller is known. **Repair gear**, **Sell junk** and **Bank reagents** have their own arrows to a repairer, merchant or banker. If no seller is known for a tradeable supply, the arrow can point to a nearby auctioneer instead. Both addons are optional. Hover over a dim arrow to see what’s missing.
 
 With dual talents, **Settings → Talent build** follows your active build or lets you prepare for another one without switching. Class supplies, pet food and water can have different targets for each build.
 

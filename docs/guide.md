@@ -48,7 +48,9 @@ An item does not have to be junk to free up a bag slot. **Bank reagents** also l
 
 ## Finding a vendor
 
-Hover over the circled i on a missing item for a shopping hint. QuestieDB (contract 6) adds a name and coordinates when it knows a friendly seller. Install TomTom as well to get a separate arrow to the left of the i. Click it to set a temporary waypoint. Preflight never changes your destination automatically.
+Hover over the circled i on a missing item for a shopping hint. QuestieDB (contract 6) adds a name and coordinates when it knows a friendly seller. With TomTom, click the arrow to set a temporary waypoint. Preflight never changes your destination automatically.
+
+For **Arrows** and **Shot**, a known seller replaces the circled i with directions on the arrow. Hover over it for the name and coordinates, even without TomTom. If no seller is known, the circled i still suggests where to look.
 
 For **Repair gear**, **Sell junk** and **Bank reagents**, hover over the arrow itself. It points to the closest known friendly repairer, merchant or banker on your continent. The first lookup can take a moment. The arrow checks your position again when clicked and never performs the action beside it. Distances are straight-line, not travel routes. A roaming or seasonal NPC may not be present.
 

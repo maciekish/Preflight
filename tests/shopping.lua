@@ -15,6 +15,7 @@ for _,id in ipairs({5631,5633,13442,1251,3530,6450,8544,14530,118,858,929,1710,3
 end
 supplies[17056]={15,0,20,7} -- Light Feather
 supplies[4306]={7,0,20,150} -- Silk Cloth
+supplies[2516]={6,0,200,1} -- Light Shot
 supplies[6265]={5,1,1,0} -- Soul Shard
 supplies[8079]={0,0,20,0} -- Conjured Crystal Water
 supplies[6947]={0,1,20,25}
@@ -69,6 +70,9 @@ assert(dim and missing:find("QuestieDB") and not missing:find("TomTom"))
 GetLibQuestieDB=function() end
 assert(not select(2,tips(1708)),"no known vendor is not a missing addon")
 market={name="Auctioneer Chilton",map=1453,zone="Stormwind",x=.6085,y=.7152,auctioneer=true}
+local ammoInfo,ammoArrow=P.shoppingTips({on=true,key="ammo",vendorItems={2516}})
+assert(ammoInfo:find("gunsmith") and ammoInfo:find("Listings vary") and ammoArrow:find("Chilton"),
+    "an auctioneer is not a known ammo seller")
 vendor={name="Glyx Brewright",map=1434,zone="Stranglethorn",x=.2814,y=.7811}
 for _,id in ipairs({5631,5633,13442,1251,3530,6450,8544,14530,118,858,929,3928,13446,2455,17056,4306}) do
     local guidance,waypoint,inactive=tips(id)

@@ -56,8 +56,13 @@ local function address(vendor)
     return vendor.name.." ("..vendor.zone..", "..("%.1f, %.1f"):format(vendor.x*100,vendor.y*100)..")"
 end
 
--- Town rows already have a detailed transaction tooltip. Put the
--- destination on the arrow rather than adding a third button.
+-- A dim arrow can still show the destination without TomTom.
+local function locationTip(vendor)
+    local location = address(vendor)
+    if not canNavigate() then return nil,location.."\n"..installTip("TomTom"),true end
+    return nil,L("Set a waypoint to %s",location)
+end
+
 local function serviceTip(row, redraw)
     local vendor, state = destination(row,redraw)
     if not GetLibQuestieDB and not P.vendorUnavailable() then
@@ -68,15 +73,14 @@ local function serviceTip(row, redraw)
     end
     if state=="loading" then return nil,L("Loading"),true end
     if not vendor then return nil,L("No known location nearby."),true end
-    local location = address(vendor)
-    if not canNavigate() then return nil,location.."\n"..installTip("TomTom"),true end
-    return nil,L("Set a waypoint to %s",location)
+    return locationTip(vendor)
 end
 
 function P.shoppingTips(row, redraw)
     if row.ok or not row.on or row.mage then return end
     if roles[row.key] then return serviceTip(row,redraw) end
     local vendor, id, auction = destination(row)
+    if row.key=="ammo" and vendor and not vendor.auctioneer then return locationTip(vendor) end
     local hint = id and P.vendorHint(id)
     local info = hint and L(hint) or row.vendorHint
     if not vendor then

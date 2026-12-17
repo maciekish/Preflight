@@ -1324,16 +1324,31 @@ local function shopping(drawer)
     assert(marked=="Merchant 17031")
     bags.ammo,bags.slots,bags.ammoStack,bags.rounds=2,14,200,650
     refresh()
-    row("ammo").waypoint:Click()
-    assert(marked=="Merchant 2512" and row("ammo").info.tip:find("bowyer"))
+    local ammo = row("ammo")
+    local arrow = ammo.waypoint
+    assert(not ammo.info:IsVisible() and arrow:IsVisible() and not arrow.disabled,
+        "a known ammo seller needs only the waypoint arrow")
+    assert(arrow.tip:find("Merchant 2512 (Town, 35.0, 45.0)",1,true))
+    assert(ammo.action:IsVisible() and arrow:GetRight()<=ammo.action:GetLeft())
+    arrow:Click()
+    assert(marked=="Merchant 2512")
     bags.ammo=3; refresh()
-    row("ammo").waypoint:Click()
-    assert(marked=="Merchant 2516" and row("ammo").info.tip:find("gunsmith"))
+    assert(row("ammo")==ammo and not ammo.info:IsVisible() and arrow.tip:find("Merchant 2516"))
+    arrow:Click()
+    assert(marked=="Merchant 2516")
     TomTom=nil; refresh()
-    local arrow = row("ammo").waypoint
-    assert(arrow:IsVisible() and arrow.tip:find("TomTom") and row("ammo").info:IsVisible())
+    assert(arrow:IsVisible() and arrow.disabled and arrow.tip:find("TomTom") and not ammo.info:IsVisible())
+    assert(arrow.tip:find("Merchant 2516 (Town, 35.0, 45.0)",1,true))
     marked=nil; arrow:Click()
     assert(not marked and row("ammo").waypoint==arrow)
+    local seller = P.nearestVendor
+    P.nearestVendor=function() end
+    refresh()
+    assert(ammo.info:IsVisible() and ammo.info.tip:find("gunsmith") and not ammo.info.tip:find("Merchant"))
+    bags.ammo=2; refresh()
+    assert(ammo.info.tip:find("bowyer"))
+    P.nearestVendor=seller; refresh()
+    assert(not ammo.info:IsVisible() and not ammo.info.tip and arrow.tip:find("Merchant 2512"))
     panel:Hide(); ready(); assert(not panel:IsShown(),"directions cannot reopen a hidden panel")
     P.nearestVendor,TomTom,P.nearestService,GetLibQuestieDB=nearest,navigation,service,provider
 end

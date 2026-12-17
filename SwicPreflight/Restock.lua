@@ -89,7 +89,8 @@ end
 
 local function target(row,db,s,item)
     if row.key == "ammo" then
-        local goal = db.enabled.loose and (db.targets.loose or 200)
+        local custom = row.warn and db.ranges and db.ranges.ammo and db.ranges.ammo.goal
+        local goal = custom or db.enabled.loose and (db.targets.loose or 200)
             or s.slots * (s.ammoStack > 0 and s.ammoStack or item.stack)
         return goal,s.rounds
     end
@@ -116,25 +117,32 @@ function P.learnSupplies(model,db,s)
     end
 end
 
+local function bundlesNeeded(row,goal,held,size)
+    local round = row.warn and math.floor or math.ceil
+    return round(math.max(0,goal-held)/size)
+end
+
 function P.supplyEstimate(row,db)
     local s = row.restockState
     if not db.supplyQuotes or not s or row.ok or not supply(row,db) or next(s.pending) then return end
     local item = db.supplyQuotes[priceKey(row,s)]
     if not item or item.required>s.level then return end
     local goal,held = target(row,db,s,item)
-    if goal>held then return math.ceil((goal-held)/item.bundle)*item.cost end
+    local bundles = bundlesNeeded(row,goal,held,item.bundle)
+    if bundles>0 then return bundles*item.cost end
 end
 
 local function quote(row,db,s)
     if next(s.pending) then return end
-    if row.key=="ammo" and (not s.ammo or (not db.enabled.loose and s.slots==0)) then return end
+    if row.key=="ammo" and (not s.ammo or (not db.enabled.loose and s.slots==0 and not (row.warn and db.ranges and db.ranges.ammo and db.ranges.ammo.goal))) then return end
     local best = bestStock(row,s)
     if not best then return end
     if row.key=="ammo" then best.upgrade = upgrade(best,s) end
     local goal,held = target(row,db,s,best)
     -- The merchant quotes a price per bundle. BuyMerchantItem takes units,
     -- and the client limits a single purchase to GetMerchantItemMaxStack.
-    local bundles = math.min(best.limit, math.ceil(math.max(0,goal-held)/best.bundle))
+    local bundles = math.min(best.limit,bundlesNeeded(row,goal,held,best.bundle))
+    best.noBundle = bundles==0 and held<goal
     best.amount, best.price = bundles*best.bundle, bundles*best.cost
     if best.price >= MERCHANT_HIGH_PRICE_COST then return end
     best.session = P.interaction

@@ -238,4 +238,23 @@ pack.on=false; assert(not estimate(pack)); pack.on=true
 pack.id=1645; assert(not estimate(pack),"new personal item")
 drink.ok=true; assert(not estimate(drink))
 assert(#purchases==n,"learning and estimates never buy")
+-- With explicit min/max, a vendor can sell complete bundles up to
+-- the selected maximum. A green check does not mean a full quiver.
+state.rounds=600
+db.enabled.loose=false;db.ranges={ammo={goal=2800}}
+shot.goal,shot.warn,shot.ok=2800,600,true
+stock[2].numAvailable=-1
+local top=assert(P.restock(shot,db))
+assert(top.goal==2800 and top.amount==200 and not top.disabled)
+state.rounds=2799
+local almost=assert(P.restock(shot,db))
+assert(almost.amount==0 and almost.disabled and almost.noBundle)
+state.rounds=599;shot.ok=false
+assert(P.restock(shot,db).amount==200 and estimate(shot)==99)
+state.slots=0
+assert(P.restock(shot,db).goal==2800)
+state.slots,state.rounds,state.ammoStack=14,0,0
+db.ranges.ammo={warn=100}
+shot.goal,shot.warn=200,100
+assert(P.restock(shot,db).goal==2800,"empty quivers use actual merchant stack size")
 print("PASS: confirmed single merchant orders, exact items, grades, bundles, targets and stale quotes")

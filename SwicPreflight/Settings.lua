@@ -87,6 +87,12 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         refresh(row.key)
     end
     local function remove(row)
+        if row.rangeKey and row.section~="Pack" then
+            db.ranges[row.rangeKey] = nil
+            clear()
+            refresh()
+            return
+        end
         if row.key=="space" or row.key=="foodSlots" then
             db.targets[row.key] = nil
             clear()
@@ -101,12 +107,28 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         for i, id in ipairs(db.pack) do
             if id == row.id then table.remove(db.pack,i); break end
         end
-        db.enabled[row.key], db.targets[row.key] = nil, nil
+        db.enabled[row.key], db.targets[row.key], db.ranges[row.key] = nil, nil, nil
         clear()
         refresh()
     end
-    local function click(row,_,artistic)
-        if row.talent then
+    local function click(row,group,artistic)
+        if row.threshold then
+            f.inline:Begin(row,group)
+        elseif row.key=="ignored" then
+            MenuUtil.CreateContextMenu(f,function(_,menu)
+                menu:CreateTitle(L("Ignored items"))
+                menu:SetScrollMode(300)
+                local ids = {}
+                for id in pairs(db.ignored) do ids[#ids+1] = id end
+                table.sort(ids,function(a,b) return db.ignored[a]<db.ignored[b] end)
+                for _,id in ipairs(ids) do
+                    menu:CreateButton(db.ignored[id].." (#"..id..")",function(key)
+                        db.ignored[key] = nil
+                        refresh()
+                    end,id)
+                end
+            end)
+        elseif row.talent then
             db.talentBuild = row.buildID
             clear()
             refresh()
@@ -130,7 +152,11 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         else toggle(row) end
     end
     local function describe(row)
-        if row.talent then
+        if row.threshold then
+            return {icon="",name=row.label,detail=row.detail,amount=tostring(row.goal),editTip=row.tip}
+        elseif row.key=="ignored" then
+            return {icon="",detail=row.detail,value="",wide=true}
+        elseif row.talent then
             return {icon=row.on and "C" or "", name=row.setting, detail=row.detail,
                 value=row.value or "", wide=not row.value}
         elseif row.theme then
@@ -149,7 +175,14 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             if confirm then sub = L("Click again to remove") end
         end
         local reset = (row.key=="space" or row.key=="foodSlots") and db.targets[row.key]~=nil
-        local amount = row.goal and ((row.ceiling and "≤ " or "")..row.goal..(row.max == 100 and "%" or ""))
+        if row.rangeKey then
+            reset = row.section~="Pack" and db.ranges[row.rangeKey]~=nil
+            if not confirm then
+                sub = L(row.ceiling and "Reduce to" or row.key=="space" and "Free up to" or "Refill to")
+                if row.section=="Pack" then sub = sub.." · "..L("In bags: %d",row.carried) end
+            end
+        end
+        local amount = row.goal and ((row.ceiling and not row.rangeKey and "≤ " or "")..row.goal..(row.max == 100 and "%" or ""))
         return {name=row.setting, detail=sub, amount=amount, muted=not row.on, wide=not row.goal,
             editTip=L("Change the target amount."), removable=reset or row.section=="Pack", confirm=confirm,
             removeTip=reset and L("Restore the default limit.") or L("Remove from the pack list. Click twice to confirm.")}
@@ -172,8 +205,28 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         invalidAmount=function(max) return L("Enter a target from 1 to %d.",max) end,
         commitAmount=function(row,n)
             deleting = nil
-            local key = row.preference or row.key
-            db.enabled[key], db.targets[row.targetKey or key] = true, n
+            local main = row.threshold or row
+            local key = main.preference or main.key
+            db.enabled[key] = true
+            if main.rangeKey then
+                local pair = db.ranges[main.rangeKey]
+                if not pair then
+                    -- Keep inherited quantities when editing one field of a
+                    -- build. Automatic goals (such as quiver size) stay live.
+                    pair = {}
+                    if main.preference and db.ranges[main.key] then pair.goal = main.goal end
+                end
+                if row.threshold then
+                    pair.warn = n
+                else
+                    pair.goal = n
+                    local clamp = main.ceiling and math.max or math.min
+                    pair.warn = clamp(main.warn,n)
+                end
+                db.ranges[main.rangeKey] = pair
+            else
+                db.targets[row.targetKey or key] = n
+            end
             refresh()
         end,
         cancel=function() clear() end,
@@ -233,8 +286,27 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         hint:SetText(L("Link or ID, e.g. 2x 279950   •   Enter to add"))
     end
 
+    -- Add controls only in Settings, never a second checklist task.
+    local function editable(rows)
+        if not db.enabled.minMax then return rows end
+        local list = {}
+        for _,row in ipairs(rows) do
+            if row.key~="loose" then list[#list+1] = row end
+            if row.rangeKey and row.on then
+                local name = L(row.ceiling and "Warn above" or "Warn below")
+                local detail = row.setting or row.label
+                local tip = L(row.ceiling and "Limit: %d · Target: %d" or "Minimum: %d · Target: %d",row.warn,row.goal)
+                local control = {key="warn:"..row.key,label=name,detail=detail,section=row.section,
+                    profession=row.profession,also=row.also,threshold=row,goal=row.warn,on=true,tip=tip,
+                    search=detail.." "..name.." "..(row.search or ""),targetKey="warn:"..row.rangeKey}
+                if not row.ceiling then control.max = row.goal end
+                list[#list+1] = control
+            end
+        end
+        return list
+    end
     local function categories()
-        local groups = P.sections(model[2],true)
+        local groups = P.sections(editable(model[2]),true)
         if model.builds and #model.builds>1 then
             groups[#groups+1] = {key="TalentBuild", name="Talent build", rows=talentOptions(model.builds,db.talentBuild)}
         end
@@ -292,7 +364,7 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             end
         end
         if pack then
-            groups = P.sections(model[3],false)
+            groups = P.sections(editable(model[3]),false)
             form:Layout(start,false)
             start = start+metrics.formHeight
         end
@@ -330,7 +402,13 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         end
         table.insert(db.pack,1,id)
         f:ResetScroll()
-        db.enabled[key], db.targets[key] = true, result
+        if db.enabled.minMax and db.targets[key] then
+            local pair = db.ranges[key] or {}
+            db.ranges[key] = {goal=result,warn=math.min(result,pair.warn or pair.goal or db.targets[key])}
+        else
+            db.targets[key] = result
+        end
+        db.enabled[key] = true
         clear()
         refresh()
     end

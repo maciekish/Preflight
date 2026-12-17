@@ -207,7 +207,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         -- PLAYER_LOGOUT also fires for /reload. Forever supplies
         -- isInitialLogin and isReloadingUi here, before the first scan.
         if arg and not message then P.clearSessionSnoozes() end
-        P.updateSharing(db,true)
+        P.updateSharing(db,true,arg and not message and panel or nil)
         baseline()
         P.resetTalents()
         -- Establish a baseline at login; never infer an exit from a reload.
@@ -218,7 +218,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
     elseif not inWorld then
         return
     elseif event=="CHAT_MSG_ADDON" then
-        if P.receiveVersion(db,arg,message,channel) then schedule() end
+        P.receiveVersion(db,arg,message,channel)
     elseif event=="PLAYER_GUILD_UPDATE" or event=="GROUP_JOINED" then
         P.updateSharing(db,true)
     elseif event=="PLAYER_STARTED_MOVING" then
@@ -288,5 +288,5 @@ for _, event in ipairs({
     "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "GOSSIP_SHOW", "GOSSIP_CLOSED",
     "PLAYER_UPDATE_RESTING", "PLAYER_REGEN_ENABLED", "PLAYER_EQUIPMENT_CHANGED",
     "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "UPDATE_INVENTORY_DURABILITY",
-    "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "LEARNED_SPELL_IN_SKILL_LINE", "UNIT_PET", "PLAYER_LEVEL_UP", "PET_BAR_UPDATE",
+    "SKILL_LINES_CHANGED", "NEW_RECIPE_LEARNED", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED", "UNIT_PET", "PLAYER_LEVEL_UP", "PET_BAR_UPDATE",
 }) do events:RegisterEvent(event) end

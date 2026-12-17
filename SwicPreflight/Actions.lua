@@ -75,7 +75,8 @@ function P.action(row, db)
     end
     local offer=P.restock(row,db)
     if offer then
-        local tip=offer.amount==0 and L("Target reached") or L("Buy %d × %s",offer.amount,offer.name)
+        local tip=offer.noBundle and L("No full bundle fits your target.")
+            or offer.amount==0 and L("Target reached") or L("Buy %d × %s",offer.amount,offer.name)
         if offer.amount>0 and not offer.pending then tip=tip.."  "..C_CurrencyInfo.GetCoinTextureString(offer.price) end
         if offer.upgrade then
             tip=tip.."\n|cffffbc56! "..L("Better ammo available: %s",offer.name).."|r"
@@ -88,7 +89,7 @@ function P.action(row, db)
         (row.id and row.goal and (row.section=="Class" or row.section=="Pack") and P.vendorHint(row.id)) then
         local tip = row.key=="ammo" and L("Best usable ammo at this vendor") or row.label
         if row.key=="water" then tip = row.hint or P.itemName(row.vendorItems[1]) end
-        if row.ok then tip=tip.."\n"..L("Target reached") end
+        if row.ok and not row.topUp then tip=tip.."\n"..L("Target reached") end
         if estimate then tip=tip.."  ≈ "..C_CurrencyInfo.GetCoinTextureString(estimate) end
         return {icon="buy",tip=tip,estimate=estimate,disabled=true}
     end

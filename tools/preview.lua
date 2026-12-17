@@ -28,7 +28,13 @@ C_Item = {
 }
 -- These two Forever spell icons share their FileDataIDs with the items.
 local mageSpells = {[10138]=8077, [10144]=8075}
-C_SpellBook = {IsSpellKnown=function(id) return class=="MAGE" and mageSpells[id]~=nil end}
+local learned = {
+    MAGE={[130]=true,[3561]=true,[10059]=true,[10138]=true,[10144]=true},
+    PRIEST={[1706]=true,[21562]=true}, SHAMAN={[131]=true,[546]=true,[20608]=true},
+    DRUID={[20747]=true,[21849]=true}, ROGUE={[1856]=true,[2094]=true},
+    PALADIN={[19752]=true,[25782]=true}, WARLOCK={[697]=true,[1122]=true,[18540]=true},
+}
+C_SpellBook = {IsSpellKnown=function(id) return learned[class] and learned[class][id] or false end}
 C_Spell = {GetSpellTexture=function(id) return previewItems[assert(mageSpells[id])].fileDataID end}
 function UnitClass() return class,class end
 function UnitFactionGroup() return "Alliance" end

@@ -2,7 +2,7 @@ local addon, P = ...
 local prefix = "SwicPreflight"
 local installed = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addon,"Version")
 
--- Only canonical, bounded stable releases may appear in a checklist.
+-- Only canonical, bounded stable releases may appear in a notice.
 -- Treat every report as a hint: never relay it or accept arbitrary text.
 local function number(version)
     if type(version)~="string" or #version>11 then return end
@@ -59,13 +59,32 @@ local function announce()
     end
 end
 
-function P.updateSharing(db, inWorld)
+local loginPanel
+local function loginNotice(db)
+    if not loginPanel then return end
+    local latest = P.newerVersion(db)
+    local panel = loginPanel
+    if latest and (InCombatLockdown() or panel:IsShown() or (panel.settings and panel.settings:IsShown())) then
+        C_Timer.After(2,function() loginNotice(db) end)
+        return
+    end
+    loginPanel = nil
+    if latest then P.showNotice(panel,db,latest) end
+end
+
+function P.updateSharing(db, inWorld, login)
     active = nil
     if not inWorld or db.enabled.updates==false then
-        pending = {}
+        pending,loginPanel = {},nil
         if not inWorld then return end
         db.peerVersion,db.peerAt = nil,nil
         return
+    end
+    if login and not loginPanel then
+        -- Allow our hello and the randomized peer reply before taking
+        -- one snapshot. Later reports are saved for the next login.
+        loginPanel = login
+        C_Timer.After(8,function() loginNotice(db) end)
     end
     if not mine or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return end
     if not registered then

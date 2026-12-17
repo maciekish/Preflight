@@ -5,47 +5,47 @@ local L = P.L
 -- are suggestions in Checks, not permanent warnings on the flight deck.
 local classes = {
     MAGE = {
-        {6, 17056, 5, "Study / Slow Fall", reagent=true},
-        {20, 17031, 3, "Teleport", reagent=true},
-        {40, 17032, 3, "Portals", reagent=true},
-        {56, 17020, 5, "Arcane Brilliance", reagent=true, optional=true},
+        {6, 17056, 5, "Study / Slow Fall", reagent=true, spells={130}},
+        {20, 17031, 3, "Teleport", reagent=true, spells={3561,3562,3563,3565,3566,3567}},
+        {40, 17032, 3, "Portals", reagent=true, spells={10059,11416,11417,11418,11419,11420}},
+        {56, 17020, 5, "Arcane Brilliance", reagent=true, optional=true, spells={23028}},
     },
     PRIEST = {
-        {34, 17056, 5, "Levitate", reagent=true},
-        {48, 17028, 5, "Prayer of Fortitude I", reagent=true, optional=true},
-        {56, 17029, 5, "Higher prayers", reagent=true, optional=true},
+        {34, 17056, 5, "Levitate", reagent=true, spells={1706}},
+        {48, 17028, 5, "Prayer of Fortitude I", reagent=true, family="fortitude", optional=true, spells={21562}},
+        {48, 17029, 5, "Higher prayers", reagent=true, family="fortitude", optional=true, spells={21564,27681,27683}},
     },
     DRUID = {
-        {20, 17034, 2, "Rebirth I", reagent=true, untilLevel=30},
-        {30, 17035, 2, "Rebirth II", reagent=true, untilLevel=40},
-        {40, 17036, 2, "Rebirth III", reagent=true, untilLevel=50},
-        {50, 17037, 2, "Rebirth IV", reagent=true, untilLevel=60},
-        {60, 17038, 2, "Rebirth V", reagent=true},
-        {50, 17021, 5, "Gift of the Wild I", reagent=true, optional=true, untilLevel=60},
-        {60, 17026, 5, "Gift of the Wild II", reagent=true, optional=true},
+        {20, 17034, 2, "Rebirth I", reagent=true, family="rebirth", spells={20484}},
+        {30, 17035, 2, "Rebirth II", reagent=true, family="rebirth", spells={20739}},
+        {40, 17036, 2, "Rebirth III", reagent=true, family="rebirth", spells={20742}},
+        {50, 17037, 2, "Rebirth IV", reagent=true, family="rebirth", spells={20747}},
+        {60, 17038, 2, "Rebirth V", reagent=true, family="rebirth", spells={20748}},
+        {50, 17021, 5, "Gift of the Wild I", reagent=true, optional=true, family="gift", spells={21849}},
+        {60, 17026, 5, "Gift of the Wild II", reagent=true, optional=true, family="gift", spells={21850}},
     },
     SHAMAN = {
         {4, 5175, 1, "Earth Totem", optional=true, tool=true},
         {10, 5176, 1, "Fire Totem", optional=true, tool=true},
         {20, 5177, 1, "Water Totem", optional=true, tool=true},
         {30, 5178, 1, "Air Totem", optional=true, tool=true},
-        {22, 17057, 3, "Water Breathing", reagent=true, optional=true},
-        {28, 17058, 3, "Water Walking", reagent=true, optional=true},
-        {30, 17030, 2, "Reincarnation", reagent=true},
+        {22, 17057, 3, "Water Breathing", reagent=true, optional=true, spells={131}},
+        {28, 17058, 3, "Water Walking", reagent=true, optional=true, spells={546}},
+        {30, 17030, 2, "Reincarnation", reagent=true, spells={20608}},
     },
     PALADIN = {
-        {30, 17033, 2, "Divine Intervention", reagent=true, optional=true},
-        {52, 21177, 10, "Greater Blessings", reagent=true},
+        {30, 17033, 2, "Divine Intervention", reagent=true, optional=true, spells={19752}},
+        {52, 21177, 10, "Greater Blessings", reagent=true, spells={25782,25916,25894,25918,25898,25890,25895,25899}},
     },
     ROGUE = {
         {15, 5060, 1, "Pick Lock", tool=true},
-        {22, 5140, 5, "Vanish", reagent=true},
-        {34, 5530, 5, "Blind", reagent=true},
+        {22, 5140, 5, "Vanish", reagent=true, spells={1856,1857}},
+        {34, 5530, 5, "Blind", reagent=true, spells={2094}},
     },
     WARLOCK = {
-        {10, 6265, 3, "Summons and stones"},
-        {50, 5565, 1, "Inferno", reagent=true, optional=true},
-        {60, 16583, 1, "Ritual of Doom", reagent=true, optional=true},
+        {10, 6265, 3, "Summons and stones", spells={697,691,712,698,6201,6202,5699,11729,11730,693,20752,20755,20756,20757,2362,17727,17728,6366,17951,17952,17953,17877,6353}},
+        {50, 5565, 1, "Inferno", reagent=true, optional=true, spells={1122}},
+        {60, 16583, 1, "Ritual of Doom", reagent=true, optional=true, spells={18540}},
     },
     WARRIOR = {
         {4, 5631, 2, "Rage", untilLevel=25, optional=true},
@@ -176,10 +176,39 @@ local campGear = {
     {393,279979,279969,279938},     -- Camp Chair
 }
 
+-- Reagent IDs are shared with the banking rules; training affects
+-- reminders, not which classes may want to keep an item. In each rank
+-- family the last learned rank wins, even if the player skipped a trainer.
+local function eligible(rows,level)
+    local learned, best = {},{}
+    for _,row in ipairs(rows) do
+        if level>=row[1] and (not row.untilLevel or level<row.untilLevel) then
+            if not row.spells then
+                learned[row] = true
+            elseif C_SpellBook and C_SpellBook.IsSpellKnown then
+                for _,id in ipairs(row.spells) do
+                    if C_SpellBook.IsSpellKnown(id) then
+                        learned[row] = true
+                        if row.family and (row.family~="fortitude" or id==21564 or id==21562) then
+                            local old = best[row.family]
+                            if old then learned[old] = nil end
+                            best[row.family] = row
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return learned
+end
+
 function P.supplies(s, item, group, packed, enabled)
     local level, skill = s.level, s.skills
-    for _, row in ipairs(classes[s.class] or {}) do
-        if level >= row[1] and (not row.untilLevel or level < row.untilLevel) then
+    local classRows = classes[s.class] or {}
+    local learned = eligible(classRows,level)
+    for _, row in ipairs(classRows) do
+        if learned[row] then
             item("Class", row[2], row[3], L(row[4]), row.optional, row.tool)
         end
     end

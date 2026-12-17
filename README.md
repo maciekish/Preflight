@@ -20,7 +20,7 @@ Taking the junk with you? **Right-click the task icon on the left** to snooze it
 - **Professions:** tools, fishing gear, camp supplies and soulbound items you can disenchant.
 - **Camp:** your Cozy Sleeping Bag appears on the checklist when the game confirms you own it; a bag in your personal bank still needs to be packed. You can turn this check off.
 - **Your own pack list:** drop in an item from your bags or paste a link and set the quantity you want.
-- **Preflight updates:** see your installed version and the newer one reported by a guild, party or raid member. Turn this off under **Settings → Display**.
+- **Preflight updates:** a brief login notice shows a newer version reported by other players. Click for a copyable CurseForge link. It never affects readiness.
 
 ## While you’re in town
 
@@ -38,13 +38,17 @@ With dual talents, **Settings → Talent build** follows your active build or le
 
 The gear opens a separate window for settings and your pack list. Pick a category on the left or search across all settings. Theme names sit on a sample of their own header art.
 
+To keep just one item, right-click the **Sell junk** or **Bank reagents** icon and choose **Keep an item**. Choose a snooze duration or **Always ignore**. Undo permanent exceptions in **Settings → Town → Ignored items**.
+
+**Settings → Supplies → Min / max targets** is off by default. Turn it on to warn below one amount and restock to another. For example, warn below 600 arrows but buy up to 2,800. Turning it off restores your original targets.
+
 Set bag limits under **Town** and **Supplies**. The defaults leave half your general bag space free and allow eight slots for consumables. Choose a reminder chime or silence it under **Sound**.
 
 Completed tasks get a green check over their game icon. Prefer the original symbols? Turn off **Settings → Display → Task icons**. Click a reminder to change its setting. Drag the drawer to any edge. It opens down from the top, up from the bottom or inward from a slim side rail. You can also use a floating window, adjust the scale and hide the minimap button.
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.3 or newer for paired previews and illustrated frames.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.8.0 or newer for the task icon and snooze controls.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

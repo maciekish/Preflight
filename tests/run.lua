@@ -51,7 +51,14 @@ C_Container={
 }
 C_TradeSkillUI={GetProfessionInfoBySkillLineID=function() end}
 local recipes = {}
-C_SpellBook={IsSpellKnown=function(id) return recipes[id] == true end}
+-- Most scans model characters who trained every eligible class spell.
+local trained = {
+    [130]=true,[3561]=true,[10059]=true,[23028]=true,[1706]=true,[21562]=true,[21564]=true,
+    [20484]=true,[20739]=true,[20742]=true,[20747]=true,[20748]=true,[21849]=true,[21850]=true,
+    [131]=true,[546]=true,[20608]=true,[19752]=true,[25782]=true,[1856]=true,[2094]=true,
+    [697]=true,[1122]=true,[18540]=true,
+}
+C_SpellBook={IsSpellKnown=function(id) return recipes[id] == true or trained[id]==true end}
 C_PaperDollInfo={GetInventorySlotInfo=function(name) eq(name,"RangedSlot"); return 18 end}
 C_PetInfo={GetPetFoodTypes=function() return {"Meat"} end,
     CanPetEatItem=function(id) return pet and (id==117 or id==723 or id==724) or false end}
@@ -147,6 +154,34 @@ for _, c in ipairs({"WARRIOR","ROGUE","MAGE","PRIEST","SHAMAN","PALADIN","HUNTER
         eq(rows.i17032~=nil,c=="MAGE" and l>=40)
         eq(rows.i17056~=nil,c=="MAGE" and l>=6 or c=="PRIEST" and l>=34)
     end
+end
+
+-- A character can skip trainers. Rank selection is independent for
+-- each type of reagent; manually requested items remain unconditional.
+do
+    local all=trained
+    trained={}
+    reset("MAGE",60);scan()
+    eq(rows.i17031,nil);eq(rows.i17032,nil);eq(rows.i17056,nil);eq(rows.i17020,nil)
+    trained[3567]=true;scan();eq(rows.i17031.on,true);eq(rows.i17032,nil)
+    db.pack={17032};scan();eq(rows.p17032.on,true)
+    trained[11417]=true;scan();eq(rows.i17032,nil);eq(rows.p17032.on,true)
+    db.pack={};scan();eq(rows.i17032.on,true)
+    reset("DRUID",60);scan();eq(rows.i17038,nil)
+    trained[20739],trained[21849]=true,true;scan()
+    eq(rows.i17035.on,true);eq(rows.i17038,nil);eq(rows.i17021.on,false);eq(rows.i17026,nil)
+    trained[20748],trained[21850]=true,true;scan()
+    eq(rows.i17035,nil);eq(rows.i17038.on,true);eq(rows.i17021,nil);eq(rows.i17026.on,false)
+    reset("PRIEST",60);trained[21562]=true;scan()
+    eq(rows.i17028.on,false);eq(rows.i17029,nil);eq(rows.i17056,nil)
+    trained[27681]=true;scan();eq(rows.i17029.on,false);eq(rows.i17028.on,false)
+    trained[21564]=true;scan();eq(rows.i17028,nil);eq(rows.i17029.on,false)
+    reset("ROGUE",60);trained[1857]=true;scan();eq(rows.i5140.on,true);eq(rows.i5530,nil)
+    reset("PALADIN",60);trained[25898]=true;scan();eq(rows.i21177.on,true);eq(rows.i17033,nil)
+    reset("SHAMAN",60);trained[546]=true;scan();eq(rows.i17030,nil);eq(rows.i17057,nil);eq(rows.i17058.on,false)
+    reset("WARLOCK",60);trained[688]=true;scan();eq(rows.i6265,nil);eq(rows.i5565,nil)
+    trained[697]=true;scan();eq(rows.i6265.on,true)
+    trained=all
 end
 
 -- Forever uses a combat config per spec slot, not the current shapeshift.

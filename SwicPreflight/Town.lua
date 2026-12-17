@@ -33,7 +33,7 @@ function P.runTownAction(row, db)
     local model = P.checklist(P.scan(db.enabled.allConsumables,slots,db),db)
     local remaining
     for _,live in ipairs(model[1]) do
-        if live.key == row.key then remaining = live.townItems; break end
+        if live.key == row.key and not live.ok then remaining = live.townItems; break end
     end
     if not remaining then return false end
 
@@ -46,7 +46,8 @@ function P.runTownAction(row, db)
     for _,stack in ipairs(slots) do
         local id = stack.id
         local limit = math.min(row.townItems[id] or 0,remaining[id] or 0)
-        if stack.count > 0 and stack.count <= limit and eligible(stack,sell) then
+        if stack.count > 0 and stack.count <= limit and not db.ignored[id]
+            and not (db.snoozes and db.snoozes["keep:"..id]) and eligible(stack,sell) then
             if not P.townAction(row,db) then break end
             if not pcall(C_Container.UseContainerItem,stack.bag,stack.slot,nil,bankType,false) then break end
             remaining[id] = limit-stack.count

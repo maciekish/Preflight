@@ -1,7 +1,7 @@
 -- No live inventory calls. Exercise the real scanner, protections and slot dispatch.
 local P={}
 SwicUI={scalePercent=function() return 75 end}
-for _,file in ipairs({"Language","Supplies","Talents","Inventory","Checklist","Town"}) do
+for _,file in ipairs({"Language","Supplies","Talents","Inventory","Snooze","Checklist","Town"}) do
     assert(loadfile("SwicPreflight/"..file..".lua"))("SwicPreflight",P)
 end
 local bags, db, calls, merchant, bank, tab, combat, targeting, cursor, repairing
@@ -184,4 +184,59 @@ db.enabled.bank=false
 assert(not P.runTownAction(stash,db))
 db.enabled.bank=true
 assert(P.runTownAction(stash,db) and #calls==1 and calls[1].id==17057 and calls[1].count==3)
+-- A kept item must disappear from every total and from the fresh
+-- transaction, even if the player saw the unfiltered offer first.
+reset()
+merchant,P.merchantOpen=true,true
+bags[0][2]=stack(1,3)
+junk,stash=rows()
+assert(junk.keepOptions and junk.keepOptions[1].count==4 and not junk.keepOptions[3])
+local old=junk
+P.keepItem(db,junk.keepOptions[1],"always")
+junk,stash=rows()
+assert(junk.saleTotal==1 and not junk.townItems[1] and junk.actionItems=="1x Item 4")
+assert(P.runTownAction(old,db) and #calls==1 and calls[1].id==4)
+bags[0][1],bags[0][2]=stack(7),stack(8)
+rows()
+bags[0][1],bags[0][2]=stack(1),stack(1)
+junk=rows()
+assert(db.ignored[1] and not junk.townItems[1],"future pickups of an ignored item stay protected")
+db.ignored[1]=nil
+junk=rows();assert(junk.townItems[1]==2 and junk.saleTotal==35)
+P.keepItem(db,junk.keepOptions[1],"logout")
+bags[0][1].isLocked,bags[0][2].isLocked=true,true
+rows()
+bags[0][1].isLocked,bags[0][2].isLocked=nil,nil
+junk=rows()
+assert(junk.kept and not junk.townItems[1],"a temporary lock must not unprotect a sale")
+P.keepItem(db,junk.keepOptions[1],nil)
+merchant,P.merchantOpen=false,false
+P.bankOpen,bank=true,true
+calls={}
+local now=0
+function time() return now end
+local timer
+C_Timer={After=function(delay,fn) assert(delay==600);timer=fn end}
+P.snoozeInit(db,function() end)
+junk,stash=rows()
+local before=stash
+assert(stash.keepOptions[200] and stash.keepOptions[202] and not stash.keepOptions[201])
+P.keepItem(db,stash.keepOptions[200],"ten")
+junk,stash=rows()
+assert(stash.townItems[202] and not stash.townItems[200] and stash.kept)
+assert(P.runTownAction(before,db) and #calls==1 and calls[1].id==202)
+now=600;timer()
+junk,stash=rows()
+assert(stash.townItems[200] and not stash.kept)
+P.keepItem(db,stash.keepOptions[200],"logout")
+bags[0][6].isLocked=true;rows();bags[0][6].isLocked=nil
+bags[0][6].quest=true;rows();bags[0][6].quest=nil
+junk,stash=rows()
+assert(stash.kept and not stash.townItems[200],"locked and quest stacks retain their exception")
+pending=200;rows();pending=nil
+junk,stash=rows()
+assert(stash.kept and not stash.townItems[200],"cold cache must not remove an exception")
+bags[0][6]=stack(212);rows()
+bags[0][6]=stack(200);junk,stash=rows()
+assert(not stash.kept and stash.townItems[200],"clearing the item ends its temporary exception")
 print("PASS: explicit merchant and character-bank actions, reserved items and stale interactions")

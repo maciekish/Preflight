@@ -48,12 +48,14 @@ local function flush()
     queue={}
     for _,fn in ipairs(pending) do fn() end
 end
-local function login(v, saved)
+local function login(v, saved, reload)
     events,version,queue,sent,regs={},v,{},{},0
     SwicPreflightDB=saved
     local P=wow.loadAddon("SwicPreflight","SwicPreflight")
     local handler,registered=event,events
-    local t={scans=0,pops=0}
+    local t={scans=0,pops=0,notices={}}
+    function P.showNotice(_,_,value) t.notices[#t.notices+1]=value end
+    t.version=function() return P.newerVersion(t.db) end
     P.panel=function(db,refresh)
         t.db,t.refresh=db,refresh
         return {IsShown=function() return false end, Display=function(_,model,_,auto)
@@ -78,7 +80,7 @@ local function login(v, saved)
         for _,r in ipairs(t.model[list or 1]) do if r.key=="updates" then return r end end
     end
     t.fire("PLAYER_LOGIN")
-    t.fire("PLAYER_ENTERING_WORLD")
+    t.fire("PLAYER_ENTERING_WORLD",not reload,reload)
     flush()
     return t
 end
@@ -100,17 +102,22 @@ a.hear("1!1.0.10","GUILD","secret"); a.hear("1!1.0.10","secret")
 flush()
 assert(a.scans==scans and not a.row() and #sent==2,"ignore unrelated, malformed or stale messages")
 a.hear("1!1.0.10"); flush()
-assert(a.row().hint=="Installed: 1.0.9" and a.row().value=="1.0.10" and not a.row().ok)
-assert(a.model.total==baseline+1 and a.pops==0 and not a.sound,"ordinary task, no push popup")
+assert(a.version()=="1.0.10" and not a.row() and a.scans==scans)
+assert(a.model.total==baseline and a.pops==0 and not a.sound,"a report never changes readiness")
 scans=a.scans
 for i=1,100 do a.hear("1!1.0.10"); a.hear("1!1.0.8") end
 flush()
 assert(scans==a.scans and #sent==2,"duplicates or replies don't cause scans or more replies")
 a.hear("1?1.1.0","PARTY"); a.hear("1!1.0.12"); flush()
-assert(a.row().value=="1.1.0" and #sent==2)
+assert(a.version()=="1.1.0" and #sent==2 and not a.row() and #a.notices==0,"late reports wait for next login")
 local saved=a.db
 local b=login("1.0.9",saved)
-assert(b.row().value=="1.1.0","persist newer version across login")
+assert(not b.row() and b.notices[1]=="1.1.0" and b.model.total==baseline,"persist newer version across login")
+b.fire("PLAYER_ENTERING_WORLD",false,false);b.hear("1!1.2.0");flush()
+assert(#b.notices==1 and not b.row(),"one notification per login")
+local reload=login("1.0.9",saved,true)
+assert(#reload.notices==0 and reload.version()=="1.2.0","reload is not login")
+saved.peerVersion="1.1.0"
 local c=login("1.1.0",saved)
 assert(not c.row() and not c.db.peerVersion,"clear after installing")
 local d=login("1.0.0")
@@ -120,7 +127,7 @@ for i=1,100 do e.hear(hello) end
 flush()
 assert(#sent==3 and sent[3][1]=="1!1.0.1" and sent[3][2]=="GUILD","one delayed reply to older copies")
 d.hear(sent[3][1]); flush()
-assert(d.row().value=="1.0.1" and not e.row(),"older player gets the newer player's actual version")
+assert(d.version()=="1.0.1" and not d.row() and not e.row(),"older player gets the newer player's actual version")
 e.hear(hello); flush(); assert(#sent==3,"rate limit replies")
 clock=clock+400
 e.hear(hello); e.hear("1!1.0.1"); flush()
@@ -133,7 +140,7 @@ assert(regs==0 and #sent==0 and not e.row(2).on,"preserve explicit opt-out")
 e.db.enabled.updates=true; e.refresh("updates"); flush()
 assert(regs==1 and #sent==2,"enable without reload")
 e.hear("1!2.0.0"); flush()
-assert(e.row().value=="2.0.0")
+assert(e.version()=="2.0.0" and not e.row())
 e.db.enabled.updates=false; e.refresh("updates")
 assert(not e.row() and not e.db.peerVersion,"off removes the reminder and forgets the sighting")
 guild,party=false,false
@@ -147,9 +154,9 @@ f.hear("1?0.9.0","RAID"); party=false; flush(); assert(#sent==1,"recheck members
 party=true
 f.hear("1?0.9.0","RAID"); f.fire("PLAYER_LEAVING_WORLD"); flush(); assert(#sent==1)
 f.fire("PLAYER_ENTERING_WORLD"); flush()
-f.hear("1!1.2.3","RAID"); flush(); assert(f.row())
+f.hear("1!1.2.3","RAID"); flush(); assert(f.version()=="1.2.3" and not f.row())
 clock=clock+7*86400
-f.refresh(); assert(not f.row() and not f.db.peerVersion,"expire stale reports")
+f.refresh(); assert(not f.version() and not f.row() and not f.db.peerVersion,"expire stale reports")
 guild=true;party,raid=false,false
 result=3
 local g=login("1.0.0")
@@ -159,14 +166,36 @@ result=1
 local h=login("1.0.0")
 assert(#sent==1,"already registered prefix")
 h.hear("1!1.0.1"); flush()
-assert(h.row())
+assert(h.version()=="1.0.1" and not h.row())
 assert(not login("dev").row() and #sent==0)
 local stale=login("1.0.0",{peerAt=clock+300,peerVersion="1.1.0"})
 assert(not stale.row() and not stale.db.peerVersion,"ignore a future timestamp")
 stale.hear("1?1.0.1")
 combat=true
 flush()
-assert(stale.row() and not stale.sound and stale.pops==0)
+assert(stale.version()=="1.0.1" and not stale.row() and not stale.sound and stale.pops==0)
+local deferred=login("1.0.0",stale.db)
+for i=1,12 do flush() end
+assert(#deferred.notices==0,"no notice in combat")
+combat=false;flush()
+assert(#deferred.notices==1 and not deferred.sound)
+local early
+-- Simulate a guild report arriving after the hello, before the notice.
+local oldAfter=C_Timer.After
+local later
+C_Timer.After=function(delay,fn)
+    if delay==8 then later=fn else oldAfter(delay,fn) end
+end
+early=login("1.0.0")
+early.hear("1!1.2.1");assert(later);later()
+assert(early.notices[1]=="1.2.1" and not early.row())
+local gone=login("1.0.0",early.db)
+gone.fire("PLAYER_LEAVING_WORLD");later()
+assert(#gone.notices==0,"cancel after leaving world")
+local off=login("1.0.0",early.db)
+off.db.enabled.updates=false;off.refresh("updates");later()
+assert(not off.db.peerVersion and #off.notices==0)
+C_Timer.After=oldAfter
 combat=false
 party=true
 local switched=login("1.0.1")

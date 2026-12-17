@@ -10,7 +10,7 @@ C_Item = {
     GetItemInfo=function(id) return names[id] or "Item "..id end,
     DoesItemExistByID=function(id) return names[id] ~= nil end,
 }
-C_SpellBook = {IsSpellKnown=function() return false end}
+C_SpellBook = {IsSpellKnown=function(id) return id==130 or id==3561 or id==10059 end}
 function UnitFactionGroup() return "Alliance" end
 
 local db, bags, panel, collector, cursor
@@ -268,12 +268,9 @@ for _,drawer in ipairs({true,false}) do
     P.newerVersion = function() return "1.10.0","1.0.0" end
     refresh()
     step(.4)
-    local update = row("updates")
-    assert(update.data.label=="Preflight updates" and update.data.value=="1.10.0")
-    assert(text("Installed: 1.0.0") and not update.data.action and not update.data.vendorItems)
-    update:Click()
-    step(.4)
-    assert(panel.settings:IsShown() and row("updates").data.on)
+    absent("updates")
+    open(2);nav("Display")
+    assert(row("updates").data.label=="Preflight updates" and row("updates").data.on)
     row("updates"):Click()
     assert(db.enabled.updates==false)
     panel.settings:Hide()
@@ -281,6 +278,102 @@ for _,drawer in ipairs({true,false}) do
     absent("updates")
     P.newerVersion = saved
 end
+
+local function notification()
+    local oldPopup,oldShow,oldCombat=StaticPopupDialogs,StaticPopup_Show,InCombatLockdown
+    local dialog
+    StaticPopupDialogs={}
+    StaticPopup_Show=function(key)
+        dialog=assert(StaticPopupDialogs[key])
+        local box=CreateFrame("EditBox",nil,UIParent)
+        dialog.OnShow({GetEditBox=function() return box end})
+        assert(box:GetText()=="https://www.curseforge.com/wow/addons/pf" and box:HasFocus())
+    end
+    InCombatLockdown=function() return false end
+    for _,dock in ipairs({"TOP","BOTTOM","LEFT","RIGHT","WINDOW"}) do
+        local drawer=dock~="WINDOW"
+        setup(drawer)
+        panel:Hide()
+        local bar=panel.bar
+        if drawer then db.drawerDock,db.drawerAnchor,db.drawerY=dock,dock,0;bar:Place() end
+        local notice=P.showNotice(panel,db,"1.2.3")
+        assert(notice and not panel:IsShown() and notice:IsShown())
+        notice:Fire("OnUpdate",.1)
+        local link=find(function(o) return o.text=="New version: 1.2.3" end):GetParent()
+        assert(link:GetAlpha()>0 and link:GetAlpha()<1 and not link.mouse)
+        notice:Fire("OnUpdate",.3)
+        assert(link:GetAlpha()==1 and link.mouse)
+        if dock=="TOP" then assert(link:GetTop()<=bar:GetBottom())
+        elseif dock=="BOTTOM" then assert(link:GetBottom()>=bar:GetTop())
+        elseif dock=="LEFT" then assert(link:GetLeft()>=bar:GetRight())
+        elseif dock=="RIGHT" then assert(link:GetRight()<=bar:GetLeft()) end
+        if dock=="WINDOW" then
+            link:Click(); assert(dialog)
+        elseif dock=="RIGHT" then
+            db.enabled.updates=false; notice:Fire("OnUpdate",.1)
+        else
+            notice:Fire("OnUpdate",6.45)
+            assert(notice:IsShown() and link:GetAlpha()>0 and link:GetAlpha()<1 and not link.mouse)
+            notice:Fire("OnUpdate",.4)
+        end
+        assert(not notice:IsShown() and not notice:GetScript("OnUpdate") and not panel:IsShown())
+    end
+    StaticPopupDialogs,StaticPopup_Show,InCombatLockdown=oldPopup,oldShow,oldCombat
+end
+notification()
+
+local function rangeEditor()
+    setup(true)
+    db.targets.water=7
+    open(2);nav("Supplies")
+    assert(not row("minMax").data.on)
+    absent("warn:water")
+    row("minMax"):Click();step(.4)
+    assert(row("water").data.goal==7 and row("warn:water").data.goal==7)
+    local function set(key,value)
+        local box=edit(key)
+        box:SetText(tostring(value));box:Fire("OnEnterPressed")
+        step(.3)
+    end
+    set("water",15)
+    set("warn:water",4)
+    assert(db.ranges.water.goal==15 and db.ranges.water.warn==4 and db.targets.water==7)
+    set("warn:water",16)
+    assert(panel.settings.inline:IsShown() and db.ranges.water.warn==4)
+    panel.settings.inline:Cancel()
+    row("warn:water"):Click();assert(inline("warn:water"):GetText()=="4")
+    panel.settings.inline:Cancel()
+    set("water",3)
+    assert(row("warn:water").data.goal==3,"clamp old warning after lowering maximum")
+    row("water").remove:Click();step(.3)
+    assert(not db.ranges.water and row("water").data.goal==7)
+    set("water",12);set("warn:water",4)
+    row("minMax"):Click();step(.3)
+    assert(row("water").data.goal==7 and db.targets.water==7)
+    absent("warn:water")
+    row("minMax"):Click();step(.3)
+    assert(row("water").data.goal==12 and row("warn:water").data.goal==4)
+    bags.builds,bags.activeBuild={{id=1},{id=2}},1
+    refresh();step(.4)
+    set("warn:water",5)
+    assert(row("water").data.goal==12 and row("warn:water").data.goal==5 and db.ranges.water.warn==4,
+        "inheriting the refill goal must survive a spec warning edit")
+    bags.builds,bags.activeBuild=nil,nil
+    refresh();step(.4)
+    nav("Pack")
+    set("p279950",10);set("warn:p279950",2)
+    assert(db.ranges.p279950.goal==10 and db.ranges.p279950.warn==2 and db.targets.p279950==2)
+    row("p279950").remove:Click();row("p279950").remove:Click()
+    assert(not db.ranges.p279950)
+    nav("Town")
+    set("space",24);set("warn:space",6)
+    assert(db.ranges.space.warn==6 and db.ranges.space.goal==24)
+    nav("Supplies")
+    set("warn:foodSlots",12)
+    set("foodSlots",6)
+    assert(db.ranges.foodSlots.warn==12 and db.ranges.foodSlots.goal==6)
+end
+rangeEditor()
 
 local function settings(drawer)
     setup(drawer)
@@ -1322,6 +1415,11 @@ local function conjuring(drawer)
     bags.drinks=5; refresh();step(.4)
     proxy:Fire("OnUpdate",.01); assert(not proxy:IsShown(),"completed row must disarm")
     if not drawer then assert(row("water").action.disabled and row("water").action.tip=="Target reached") end
+    db.enabled.minMax,db.hideReady=true,true
+    db.ranges.water={warn=2,goal=10}
+    refresh();step(.4)
+    assert(row("water").data.ok and row("water").action:IsVisible() and not row("water").action.disabled,
+        "still offer a conjure top-up when ready rows are hidden")
     CreateFrame,RegisterStateDriver,C_SpellBook,C_Spell,InCombatLockdown=create,driver,book,spells,lock
 end
 
@@ -1341,12 +1439,18 @@ local function snoozing(drawer)
     local choices,owner,title,scroll
     MenuUtil={CreateContextMenu=function(anchor,generate)
         choices,owner,title,scroll={},anchor,nil,nil
-        local root={}
-        function root:CreateTitle(t) title=t end
-        function root:CreateButton(t,fn,data)
-            choices[#choices+1]={label=t,press=function() fn(data) end}
+        local function menu(list)
+            local m={}
+            function m:CreateTitle(t) title=t end
+            function m:CreateButton(t,fn,data)
+                local choice={label=t,press=function() fn(data) end,children={}}
+                list[#list+1]=choice
+                return menu(choice.children)
+            end
+            function m:SetScrollMode(n) scroll=n end
+            return m
         end
-        function root:SetScrollMode(n) scroll=n end
+        local root=menu(choices)
         generate(anchor,root)
     end}
     db.enabled.hide=false
@@ -1365,7 +1469,49 @@ local function snoozing(drawer)
     open(1); step(.4)
     local before=P.checklist(bags,db)
     choose("bank")
-    assert(#choices==3 and title:find("Bank reagents",1,true))
+    assert(#choices==4 and title:find("Bank reagents",1,true))
+    local menu=choices[4]
+    assert(menu.label=="Keep an item" and menu.children[1].label:find("Copper Ore",1,true))
+    local options=menu.children[1].children
+    assert(options[1].label=="10 minutes" and options[2].label=="This trip"
+        and options[3].label=="Until logout" and options[4].label=="Always ignore")
+    options[2].press();step(.4)
+    local held=drawer and panel.bar.progressButton or panel.progressButton
+    assert(db.snoozes["keep:111"].mode=="trip" and held:IsVisible())
+    if not drawer then
+        assert(row("bank").detail:GetText()=="Snoozed items: 1")
+        row("bank").iconButton:Click("RightButton")
+        assert(choices[1].children[1].children[5].label=="Undo snooze")
+    end
+    held:Click()
+    assert(#choices==1 and choices[1].label:find("Copper Ore",1,true))
+    choices[1].press(); step(.4)
+    assert(not db.snoozes["keep:111"])
+    choose("bank")
+    local oldItem=choices[4].children[1].children[4]
+    bags.items[112]={count=1,name="Zinc",reagent=true}
+    bags.items[111]=nil
+    refresh();step(.4)
+    oldItem.press()
+    assert(not next(db.ignored),"an obsolete menu must not protect the new item")
+    bags.items[111]={count=13,name="Copper Ore",reagent=true}
+    refresh();step(.4)
+    choose("bank")
+    choices[4].children[1].children[4].press();step(.4)
+    assert(db.ignored[111] and not db.ignored[112] and row("bank").data.actionItems=="1x Zinc")
+    bags.items[111]=nil
+    db.ignored[113]="Alabaster"
+    open(2);nav("Town");row("ignored"):Click()
+    assert(choices[1].label:find("Alabaster",1,true) and choices[2].label:find("Copper Ore",1,true))
+    choices[2].press()
+    assert(db.ignored[113] and not db.ignored[111])
+    row("ignored"):Click()
+    choices[1].press()
+    assert(not next(db.ignored))
+    panel.settings:Hide()
+    bags.items[111],bags.items[112]={count=13,name="Copper Ore",reagent=true},nil
+    open(1);step(.4)
+    choose("bank")
     local stale=choices[2]
     choices[1].press()
     step(.4)

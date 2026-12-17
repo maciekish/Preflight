@@ -5,7 +5,6 @@ local L, UI = P.L, SwicUI
 -- Native textures come from the player's client. Item art follows the
 -- actual tier, independent of the UI locale or any auction listings.
 local taskIcons = {
-    updates="INV_Misc_Gear_03",
     repair="Trade_BlackSmithing", bank="INV_Box_01", junk="INV_Misc_Coin_01",
     space="INV_Misc_Bag_10", disenchant="INV_Misc_Gem_Amethyst_01",
     food="INV_Misc_Food_14", foodSlots="INV_Misc_Food_15",
@@ -39,7 +38,7 @@ local function conjureBinder(viewport)
     end
     local function arm(button)
         local row=button:GetParent().data
-        if InCombatLockdown() or not row or not row.conjure or row.ok or button.disabled
+        if InCombatLockdown() or not row or not row.conjure or (row.ok and not row.topUp) or button.disabled
             or not button:IsVisible() or not C_SpellBook.IsSpellKnown(row.conjure) then return end
         local top,bottom=button:GetTop(),button:GetBottom()
         if not top or not bottom or top>(viewport:GetTop() or 0)
@@ -124,22 +123,53 @@ function P.panel(db, refresh, open)
         local before = data.row
         for _,row in ipairs(model[1]) do
             if row.key==before.key and row.preference==before.preference and row.snooze==before.snooze
-                and row.iconItem==before.iconItem and (row.snooze or not row.ok) then
-                P.snooze(db,row,data.mode)
+                and row.iconItem==before.iconItem then
+                if data.item then
+                    local live = row.keepOptions and row.keepOptions[data.item.id]
+                    if not live or live.snooze~=data.item.snooze then return end
+                    P.keepItem(db,live,data.mode)
+                elseif row.snooze or not row.ok then
+                    P.snooze(db,row,data.mode)
+                else return end
                 refresh()
                 return
             end
         end
     end
+    local function options(menu,row,item)
+        for _,mode in ipairs({"ten","trip","logout"}) do
+            menu:CreateButton(L(durations[mode]),choose,{row=row,item=item,mode=mode,revision=revision})
+        end
+        if item then
+            menu:CreateButton(L("Always ignore"),choose,{row=row,item=item,mode="always",revision=revision})
+        end
+        if (item or row).snooze then
+            menu:CreateButton(L("Undo snooze"),choose,{row=row,item=item,revision=revision})
+        end
+    end
+    local function sortedItems(row)
+        local items = {}
+        for _,item in pairs(row.keepOptions) do items[#items+1] = item end
+        table.sort(items,function(a,b)
+            return a.label<b.label or (a.label==b.label and a.id<b.id)
+        end)
+        return items
+    end
     local function iconClick(row,owner)
-        if not row.key or (row.ok and not row.snooze) then return end
+        if not row.key or (row.ok and not row.snooze and not row.kept) then return end
         if confirming then confirming = nil; draw() end
         MenuUtil.CreateContextMenu(owner,function(_,menu)
             menu:CreateTitle(L("Snooze")..": "..row.label)
-            for _,mode in ipairs({"ten","trip","logout"}) do
-                menu:CreateButton(L(durations[mode]),choose,{row=row,mode=mode,revision=revision})
+            if not row.ok or row.snooze then options(menu,row) end
+            if row.keepOptions then
+                local list = menu:CreateButton(L("Keep an item"))
+                list:SetScrollMode(300)
+                for _,item in ipairs(sortedItems(row)) do
+                    local label = item.count.."× "..item.label
+                    if item.snooze then label = label.." — "..L(durations[item.snooze]) end
+                    options(list:CreateButton(label),row,item)
+                end
             end
-            if row.snooze then menu:CreateButton(L("Undo snooze"),choose,{row=row,revision=revision}) end
         end)
     end
     local function progressClick(owner)
@@ -150,6 +180,14 @@ function P.panel(db, refresh, open)
             for _,row in ipairs(model[1]) do
                 if row.snooze then
                     menu:CreateButton(row.label.." — "..L(durations[row.snooze]),choose,{row=row,revision=revision})
+                end
+                if row.kept then
+                    for _,item in ipairs(sortedItems(row)) do
+                        if item.snooze then
+                            menu:CreateButton(item.label.." — "..L(durations[item.snooze]),choose,
+                                {row=row,item=item,revision=revision})
+                        end
+                    end
                 end
             end
         end)
@@ -182,12 +220,14 @@ function P.panel(db, refresh, open)
     end
     local function describe(row)
         local texture = db.enabled.taskIcons~=false and taskPicture(row) or nil
-        if row.snooze then
-            local duration = L(durations[row.snooze])
+        if row.snooze or (row.ok and row.kept) then
+            local duration = row.snooze and L(durations[row.snooze])
+            local detail = duration and (f.theme.housing and duration or L("Snoozed: %s",duration))
+                or L("Snoozed items: %d",row.kept)
             local ink = colors.night[1]>.5 and colors.gold or snoozeTick
             return {texture=texture,complete=true,tickColor=snoozeTick,icon="C",color=ink,
                 iconTip=L("Right-click to change or undo the snooze."),
-                detail=f.theme.housing and duration or L("Snoozed: %s",duration),value=row.value}
+                detail=detail,value=row.value}
         end
         local sub = not row.ok and row.hint or (row.id and row.section ~= "Pack" and row.tip)
         local info, waypoint, disabled = P.shoppingTips(row,directionsReady)
@@ -206,9 +246,9 @@ function P.panel(db, refresh, open)
         return {infoTip=info, waypointTip=waypoint, waypointDisabled=disabled,
             texture=texture, complete=row.ok,
             iconTip=row.key and not row.ok and L("Right-click to snooze this check.") or nil,
-            actionIcon=icon, actionTip=row.conjure and L(row.ok and "Target reached" or "Click to conjure") or tip,
+            actionIcon=icon, actionTip=row.conjure and L(row.ok and not row.topUp and "Target reached" or "Click to conjure") or tip,
             actionTexture=row.conjure and C_Spell.GetSpellTexture(row.conjure),
-            actionDisabled=inactive or (row.conjure and row.ok),
+            actionDisabled=inactive or (row.conjure and row.ok and not row.topUp),
             icon=row.ok and "C" or "A", color=row.ok and colors.mint or colors.amber, value=row.value,
             detail=sub, detailWidth=row.key == "camping" and 226 or nil}
     end
@@ -254,13 +294,15 @@ function P.panel(db, refresh, open)
             if not row.snooze and row~=confirming then
                 row.action=P.action(row,db)
                 if row.action then row.action.session=P.interaction end
+                local offer = row.action and row.action.offer
+                row.offerTopUp = row.topUp and (row.conjure or (offer and offer.amount>0))
             end
         end
         local completed
         if changing then
             completed = {}
             for _,row in ipairs(model[1]) do
-                completed[row.key] = row.snooze and snoozeTick or row.ok
+                completed[row.key] = row.ok and (row.snooze or row.kept) and snoozeTick or row.ok
             end
         end
         local groups = P.sections(model[1],false,missingOnly())
@@ -291,7 +333,7 @@ function P.panel(db, refresh, open)
             revision = revision+1
         end
         for _,row in ipairs(model[1]) do
-            if row.snooze then
+            if row.snooze or row.kept then
                 model.progressTip = L("Click to restore a snoozed check.")
                 break
             end

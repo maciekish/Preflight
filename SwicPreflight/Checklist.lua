@@ -9,7 +9,9 @@ function P.defaults(db)
     db.scalePercent = P.scalePercent(db.scalePercent)
     db.enabled = db.enabled or {}
     db.targets = db.targets or {}
+    db.ranges = db.ranges or {}
     db.pack = db.pack or {}
+    db.ignored = db.ignored or {}
     db.collapsed = db.collapsed or {}
     db.checklistCollapsed = db.checklistCollapsed or {}
     -- Beta 6 recorded each damaged copy as itemID:current:maximum.
@@ -49,6 +51,16 @@ function P.checklist(s, db)
     local builds = s.builds
     local build = builds and (builds[db.talentBuild] or builds[s.activeBuild])
     local buildID = build and #builds>1 and build.id or nil
+    -- Separate storage makes the entire feature reversible. An untouched
+    -- target still follows its original source (gear, spec, or personal list).
+    local function range(row,key,goal)
+        if not db.enabled.minMax or not goal or goal<1 then return end
+        local pair = db.ranges[key] or db.ranges[row.key] or {}
+        row.rangeKey = key
+        row.goal = pair.goal or goal
+        local clamp = row.key=="foodSlots" and math.max or math.min
+        row.warn = clamp(pair.warn or row.goal,row.goal)
+    end
     local function add(section, key, label, tip, on, goal)
         -- Preserve pre-dual-spec choices as fallbacks. Scope only class
         -- supplies, drinks and food, never town, profession or Pack rows.
@@ -66,6 +78,7 @@ function P.checklist(s, db)
         end
         local row = {section=section, key=key, label=label, tip=tip, on=enabled,
                      preference=preference, goal=goal and (db.targets[preference or key] or db.targets[key] or goal)}
+        if key~="repair" and key~="loose" then range(row,preference or key,row.goal) end
         row.restockState = s
         local dest = section == "Pack" and custom or checks
         dest[#dest+1] = row
@@ -82,7 +95,9 @@ function P.checklist(s, db)
     local function count(row, n)
         local goal = row.goal or 1
         local text = row.goal and (n .. " / " .. goal) or (n >= goal and L("Packed") or L("Missing"))
-        status(row, n >= goal, text, n < goal and L("Pack %d more", goal-n) or nil)
+        local minimum = row.warn or goal
+        row.topUp = row.warn and n>=minimum and n<goal
+        status(row, n >= minimum, text, n < minimum and L("Pack %d more", goal-n) or nil)
     end
     local function group(section, key, label, ids, tip, optional, goal)
         local row = add(section, key, label, tip, not optional, goal)
@@ -116,15 +131,15 @@ function P.checklist(s, db)
     add("Display", "cityExit", L("Near city exits"), L("Show missing checks on the way out of a capital, before leaving rest."), true)
     add("Display", "enter", L("Show on entering rest"), L("Also open in town or when logging in rested."), false)
     add("Display", "hide", L("Auto-close when clear"), L("Play the takeoff animation and collapse the checklist when the last task clears."), true)
-    local updates = add("Display", "updates", L("Preflight updates"),
-        L("Share your installed version with your guild, party or raid. Show a check if someone has a newer version."), true)
-    if updates.on and db.peerVersion then
-        local newer, current = P.newerVersion(db)
-        if newer then status(updates,false,newer,L("Installed: %s",current)) end
-    end
+    add("Display", "updates", L("Preflight updates"),
+        L("Share versions with guild and group members. Show a brief notice at login, never a checklist task."),true)
     add("Town", "confirmActions", L("Confirm actions"), L("Click twice to buy, sell, repair or bank items."), false)
     local bank = add("Town", "bank", L("Bank reagents"), L("Bank spare crafting materials and other classes’ spell reagents. Keep active supplies."), true)
     local junk = add("Town", "junk", L("Sell junk"), L("Poor-quality items with a vendor price. Tracked items are kept."), true)
+    if next(db.ignored) then
+        local list = add("Town","ignored",L("Ignored items"),L("Select an item to stop ignoring it."),true)
+        list.detail = list.tip
+    end
     local disenchant
     if s.disenchant then
         local title = L("Disenchant soulbound items")
@@ -157,6 +172,8 @@ function P.checklist(s, db)
         if not space.ok then space.hint = L("Free %d more slots", space.goal-s.free) end
     end
 
+    add("Supplies","minMax",L("Min / max targets"),
+        L("Warn below the minimum and refill to the maximum. Turn off to restore your previous targets."),false)
     local arrows = s.ammo == 2
     local ammo = add("Supplies", "ammo", s.ammo and (arrows and L("Arrows") or L("Shot")) or L("Ranged ammo"),
         L("Count usable ammo in all bags against the capacity of your quiver or pouch."), true)
@@ -167,9 +184,17 @@ function P.checklist(s, db)
     wrong.iconItem = arrows and 2516 or 2512
     wrong.search = L("Arrows").." "..L("Shot")
     local loading = next(s.pending) ~= nil
+    -- A newly equipped, empty quiver has no stack to inspect. Forever
+    -- arrows and bullets stack to 200; the merchant quote uses live data.
+    local capacityAmmo = (s.slots or 0)*((s.ammoStack or 0)>0 and s.ammoStack or 200)
+    range(ammo,"ammo",loose.on and loose.goal or (capacityAmmo>0 and capacityAmmo or 200))
+    local fixed = loose.on or (ammo.warn and db.ranges.ammo and db.ranges.ammo.goal)
     if s.ammo and not loading then
-        if loose.on or s.slots > 0 then ammo.vendorItems = {arrows and 2512 or 2516} end
-        if loose.on then
+        if fixed or s.slots > 0 then ammo.vendorItems = {arrows and 2512 or 2516} end
+        if ammo.warn and (fixed or capacityAmmo>0) then
+            count(ammo,s.rounds)
+            if not ammo.ok then ammo.hint=L("Buy %d more",ammo.goal-s.rounds) end
+        elseif loose.on then
             status(ammo, s.rounds >= loose.goal, s.rounds .. " / " .. loose.goal,
                 s.rounds < loose.goal and L("Buy %d more", loose.goal-s.rounds) or nil)
         elseif s.slots == 0 then
@@ -244,12 +269,12 @@ function P.checklist(s, db)
     end
     if not units.on then used = s.supplySlots or 0 end
     local excess, hint = used-capacity.goal
-    if excess > 0 then
+    if used > (capacity.warn or capacity.goal) then
         if units.on then hint = L("Items over limit: %d",excess)
         elseif (s.mergeableSlots or 0)>0 then hint = L("Merge stacks: save %d",s.mergeableSlots)
         else hint = L("Slots over limit: %d",excess) end
     end
-    status(capacity,excess <= 0,used.." / "..capacity.goal,hint)
+    status(capacity,used <= (capacity.warn or capacity.goal),used.." / "..capacity.goal,hint)
 
     P.supplies(s, item, group, packed, db.enabled)
     -- This unique, soulbound item has no quantity or shopping controls.
@@ -266,21 +291,29 @@ function P.checklist(s, db)
     end
     local camp = add("Camp","camping",L("Camping"),L("Basic Campfire"),false,2)
     local missing, needs = {}, {}
-    local function component(id, goal)
+    local function component(id, goal, minimum)
         local key = "p"..id
         if packed[id] and db.enabled[key] ~= false then
             goal = db.targets[key] or 1
-            if id == 4470 then camp.targetKey, camp.goal = key, goal end
+            local pair = db.enabled.minMax and db.ranges[key]
+            goal = pair and pair.goal or goal
+            minimum = pair and math.min(pair.warn or goal,goal) or goal
+            if id == 4470 then
+                camp.targetKey, camp.goal = key, goal
+                if db.enabled.minMax then camp.rangeKey,camp.warn=key,minimum end
+            end
         end
         if camp.on then keep[id], bundled[key] = true, true end
         local name = P.itemName(id)
         local n = s.items[id] and s.items[id].count or 0
         camp.tip = camp.tip.."\n"..name.."   "..n.." / "..goal
         needs[#needs+1] = goal.."× "..name
-        if n < goal then camp.vendorItems = camp.vendorItems or {id} end
-        if n < goal then missing[#missing+1] = (goal-n).."× "..name end
+        if n < (minimum or goal) then
+            camp.vendorItems = camp.vendorItems or {id}
+            missing[#missing+1] = (goal-n).."× "..name
+        end
     end
-    component(4470,camp.goal)
+    component(4470,camp.goal,camp.warn)
     component(4471,1)
     camp.detail = table.concat(needs," · ")
     camp.targetLabel = P.itemName(4470)
@@ -321,7 +354,8 @@ function P.checklist(s, db)
                     if v.uncertainFood and v.reagent then keep[id] = true end
                 end
             end
-            if n<food.goal and n+unknown>=food.goal then
+            local minimum = food.warn or food.goal
+            if n<minimum and n+unknown>=minimum then
                 food.unverified = true
                 status(food,false,L("Call pet"),L("Call your pet to check its diet"))
             else
@@ -347,7 +381,7 @@ function P.checklist(s, db)
             end
             local n = v.count - (keep[id] or 0)
             local dest = v.junk and trash or (v.reagent and materials)
-            if dest and n > 0 then
+            if dest and n > 0 and not db.ignored[id] then
                 -- Respect reserves in bag order, exactly as the click will.
                 -- A partial surplus still warrants a manual banking reminder.
                 local allowed = n
@@ -358,9 +392,21 @@ function P.checklist(s, db)
                     end
                 end
                 if v.junk then n = allowed end
+                local row = v.junk and junk or bank
+                if n>0 then
+                    local key = "keep:"..id
+                    local entry = db.snoozes and db.snoozes[key]
+                    if not loading then
+                        row.keepOptions = row.keepOptions or {}
+                        row.keepOptions[id] = {key=key,id=id,on=row.on,label=v.name,count=n,snooze=entry and entry.mode}
+                    end
+                    if entry then
+                        row.kept = (row.kept or 0)+1
+                        n,allowed = 0,0
+                    end
+                end
                 if n > 0 then dest[#dest+1] = n .. "x " .. v.name end
                 if allowed > 0 and not loading then
-                    local row = v.junk and junk or bank
                     row.townItems = row.townItems or {}
                     row.townItems[id] = allowed
                     if v.junk and v.price then
@@ -404,7 +450,7 @@ function P.checklist(s, db)
     if loading then
         todo[#todo+1] = {label=L("Checking inventory"), value=L("Loading"), tip=L("Waiting for item data.")}
     end
-    if P.snoozeApply then P.snoozeApply(db,todo,ready,checks,custom,loading,buildID) end
+    if P.snoozeApply then P.snoozeApply(db,todo,ready,checks,custom,loading,buildID,s.items) end
     local visible = {}
     for _, row in ipairs(todo) do visible[#visible+1] = row end
     for _, row in ipairs(ready) do visible[#visible+1] = row end
@@ -434,7 +480,7 @@ function P.sections(list, settings, missingOnly)
         group.rows[#group.rows+1] = row
     end
     for _,row in ipairs(list) do
-        if not missingOnly or not row.ok then
+        if not missingOnly or not row.ok or row.offerTopUp then
             if settings and row.profession then
                 local parent = get(groups, "Tradeskill")
                 parent.children = parent.children or {}

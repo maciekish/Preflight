@@ -89,10 +89,12 @@ db.enabled.exit=false
 fire("PLAYER_STOPPED_MOVING");assert(not tick)
 x,y,z=1678,-4362,11
 fire("PLAYER_STARTED_MOVING")
-for i=1,12 do move(1678,-4362+4*i,11) end
-expect(1,"below tower")
+for i=1,8 do move(1678,-4362+4*i,11) end
+expect(1,"outside the tight tower radius")
+move(1678,-4324,11)
+expect(2,"even a nonzero height must not veto an approach")
 for i=1,12 do move(1678,-4316,11+4*i) end
-expect(2,"flight tower")
+expect(2,"moving vertically must not chime again")
 shown=false
 gossip={{icon=132057}};fire("GOSSIP_SHOW");fire("GOSSIP_CLOSED")
 fire("TAXIMAP_OPENED")
@@ -135,11 +137,11 @@ speed=7;fire("PLAYER_ENTERING_WORLD");flush()
 move(1678,-4316,61)
 expect(4,"reload next to the tower")
 move(1678,-4350,61);move(1678,-4370,61)
-combat=true;move(1678,-4336,61)
+combat=true;move(1678,-4324,61)
 move(1678,-4350,61);move(1678,-4370,61)
 combat=false;fire("PLAYER_REGEN_ENABLED");flush()
 expect(4,"combat ended away from flight master")
-cold=true;move(1678,-4336,61)
+cold=true;move(1678,-4324,61)
 cold=false;fire("GET_ITEM_INFO_RECEIVED",1);flush()
 expect(5,"cold cache resolved before boarding")
 reset();fire("PLAYER_STOPPED_MOVING")
@@ -188,7 +190,7 @@ item="Another shortage"; fire("TAXIMAP_OPENED"); expect(first+1,"new shortage at
 shown=false; ready=true; fire("TAXIMAP_OPENED"); ready=false
 fire("TAXIMAP_OPENED"); expect(first+2,"shortage returned after a ready state")
 shown=false; fire("TAXIMAP_CLOSED"); speed=7; fire("PLAYER_STARTED_MOVING")
-move(1678,-4370,61); clock=clock+70; move(1678,-4336,61)
+move(1678,-4360,61); clock=clock+70; move(1678,-4324,61)
 expect(first+3,"return after leaving flight radius")
 
 -- Enabling either proximity setting while already moving restarts the ticker.
@@ -229,17 +231,17 @@ print("PASS: approach geometry, rearming and movement-setting regressions")
 -- Michael Garrett stands at about 63.25,48.56 on the Undercity map.
 -- Login in the trade quarter, then deliberately walk up to the platform.
 local before=alerts
-reset();faction,map,x,y,z,speed="Horde",0,1589,266,-43,0
+reset();faction,map,x,y,z,speed="Horde",0,1580,266,-43,0
 fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
-move(1591,265,-43); move(1588,265,-43)
+move(1580,265,-43); move(1579,265,-43)
 expect(before,"login and small movement in the flight radius")
-move(1584,265,-43); move(1579,266,-43);move(1576,266,-43)
+move(1577,265,-43); move(1575,266,-43);move(1573,266,-43)
 expect(before+1,"walk closer to the UC handler from inside the radius")
 shown=false;clock=clock+70;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
 expect(before+1,"map should not repeat a triggered approach")
 fire("PLAYER_STOPPED_MOVING")
-reset();walk("Horde",0,1615,266,-63,-4,0,12)
-expect(before+1,"underneath UC platform")
+reset();walk("Horde",0,1615,282,-63,-4,0,12)
+expect(before+1,"passing beside the UC platform")
 -- An approach after landing must not depend on clearing the full
 -- 41-yard hysteresis ring, but walking away must remain quiet.
 reset();x,y,z=1567,266,-43;fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
@@ -266,10 +268,10 @@ shown=false;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED");expect(before+3,"no do
 shown=false;clock=clock+70;fire("PLAYER_CONTROL_GAINED");fire("TAXIMAP_OPENED")
 expect(before+3,"control reset must not rearm the same taxi map")
 fire("TAXIMAP_CLOSED")
-reset();map,x,y,z=0,1604,266,0
+reset();map,x,y,z=0,1604,266,1
 fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
-for i=1,9 do posY=.43+i*.006;move(1604-4*i,266,0) end
-expect(before+3,"a valid height of zero is above the platform")
+for i=1,5 do posY=.43+i*.006;move(1604-4*i,266,1) end
+expect(before+3,"use the same tight radius with a nonzero height")
 fire("PLAYER_STOPPED_MOVING")
 reset();x,y,z=1572,266,-43
 fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
@@ -294,15 +296,15 @@ end
 reset();db.enabled.drawer=true
 faction,map,x,y,z="Horde",1,1678,-4355,61
 fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
-move(1678,-4335,61)
+move(1678,-4325,61)
 assert(chimes==1 and shown,"initial approach to Doras")
 P.snooze(db,issue,"logout");settingsRefresh()
 shown=false
 P.snooze(db,issue,nil);settingsRefresh()
 assert(not shown and chimes==1,"undo alone must not chime")
-move(1678,-4334,61)
+move(1678,-4324,61)
 assert(chimes==1,"no chime from jitter")
-move(1678,-4326,61);move(1678,-4319,61)
+move(1678,-4322,61);move(1678,-4317,61)
 assert(chimes==2 and shown,"15/16 after undo should chime on a fresh approach to Doras")
 shown=false;fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
 clock=clock+70;move(1678,-4316,61)
@@ -313,11 +315,52 @@ fire("PLAYER_STOPPED_MOVING")
 reset();P.snooze(db,issue,"logout");settingsRefresh()
 x,y,z=1676,-4356,61
 fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
-move(1676,-4334,61);move(1676,-4329,61)
+move(1676,-4326,61);move(1676,-4323,61)
 assert(chimes==2 and not shown)
 P.snooze(db,issue,nil);settingsRefresh()
-move(1676,-4331,61);assert(chimes==2 and not shown,"walking away after undo")
+move(1676,-4325,61);assert(chimes==2 and not shown,"walking away after undo")
 move(1676,-4322,61);move(1676,-4313,61)
 assert(chimes==3 and shown,"walk back after crossing while snoozed")
 fire("PLAYER_STOPPED_MOVING")
 print("PASS: Doras, 15/16 after undo, silent entry, fresh chime and duplicate suppression")
+
+-- Forever returned (1676, -4313.5, 0, 1) beside Doras, even on the
+-- tower. Zero is an unavailable elevation, not a measured street level.
+reset();faction,map,x,y,z="Horde",1,1676,-4353.5,0
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1676,-4337,0);move(1676,-4329,0)
+assert(chimes==3 and not shown,"keep a smaller radius without elevation")
+move(1676,-4325,0)
+assert(chimes==4 and shown,"Doras must chime before interaction with Forever's zero height")
+shown=false;move(1676,-4313.5,0)
+fire("PLAYER_STOPPED_MOVING");fire("TAXIMAP_OPENED");fire("TAXIMAP_CLOSED")
+assert(chimes==4 and not shown,"no repeat at Doras")
+reset();x,y,z=-442,-2596,0
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_CONTROL_LOST")
+x,y=1676,-4313.5
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1676,-4318,0);move(1676,-4323,0)
+assert(chimes==4 and not shown,"no chime walking away after landing")
+move(1676,-4315,0)
+assert(chimes==5 and shown,"walking back to Doras after landing")
+fire("PLAYER_STOPPED_MOVING")
+print("PASS: live Forever coordinates at Doras, landing and dialogue")
+reset();map,x,y,z=0,1604,266,0
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1584,266,0)
+assert(chimes==5 and not shown,"a distant pass in Undercity with no height")
+move(1579,266,0)
+assert(chimes==6 and shown,"Forever zero height at the Undercity handler")
+fire("PLAYER_STOPPED_MOVING")
+reset();map,x,y,z=1,1520,-4405,0
+db.enabled.cityExit=true
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(1510,-4405,0);move(1490,-4405,0)
+assert(chimes==7 and shown,"zero elevation must not disable city exits")
+fire("PLAYER_STOPPED_MOVING")
+reset();faction,map,x,y,z="Alliance",0,-8833,442,nil
+fire("PLAYER_CONTROL_GAINED");fire("PLAYER_STARTED_MOVING")
+move(-8833,460,nil);assert(chimes==7 and not shown)
+move(-8833,470,nil)
+assert(chimes==8 and shown,"no elevation at Stormwind must use planar distance too")
+fire("PLAYER_STOPPED_MOVING")

@@ -2,7 +2,7 @@ local _, P = ...
 
 -- Forever 1.60.1: world coordinates in yards, matching UnitPosition.
 -- Routed TaxiNodes only; exclude BG, quest, transport and PvP tower nodes.
--- A/H/B = Alliance/Horde/both. Compare elevation to skip streets below towers.
+-- {north, west, reference elevation, Alliance/Horde/both, druid-only}.
 local flights = {
     [0] = {
         {-8833,479,110,"A"}, -- Stormwind
@@ -38,7 +38,7 @@ local flights = {
     },
     [1] = {
         {-1197,30,177,"H"}, -- Thunder Bluff
-        {1678,-4316,61,"H"}, -- Orgrimmar
+        {1676,-4313,61,"H"}, -- Orgrimmar: Doras (45.1, 63.9), not the mount spawn
         {-442,-2596,96,"H"}, -- Crossroads
         {6341,558,16,"A"}, -- Auberdine
         {8644,841,23,"A"}, -- Rut'theran Village
@@ -109,10 +109,12 @@ local sides = {Horde="H", Alliance="A"}
 local lastX, lastY, lastMap, latched
 local candidate, startX, startY, quietDistance
 
-local function flightAt(x,y,z,map,side)
+-- Forever reports zero even on Doras's tower. Don't rely on elevation
+-- at any flight master. Keep the horizontal approach radius tight.
+local function flightAt(x,y,map,side)
     for _,p in ipairs(flights[map]) do
-        if (p[4]==side or p[4]=="B") and math.abs(x-p[1])<42 and (not z or math.abs(z-p[3])<=16) then
-            local radius = latched==p and not quietDistance and 41 or (z and 26 or 14)
+        if (p[4]==side or p[4]=="B") and math.abs(x-p[1])<42 then
+            local radius = latched==p and not quietDistance and 41 or 14
             if (x-p[1])^2+(y-p[2])^2<=radius^2 and (not p[5] or select(2,UnitClass("player"))=="DRUID") then
                 return p
             end
@@ -147,12 +149,12 @@ local function exitAt(x,y,z,map,side)
 end
 
 -- A missing world position should not disable approaches on the UC ramp.
--- Convert only map 1458 using Forever UiMapAssignment 46768. If elevation
--- is unknown, stay within a tighter radius and never infer a city exit.
+-- Convert only map 1458 using Forever UiMapAssignment 46768.
+-- Never infer a city exit from the map fallback.
 function P.travelPosition()
     local x,y,z,map
     if UnitPosition then x,y,z,map = UnitPosition("player") end
-    if x and y and z and map then return x,y,z,map end
+    if x and y and map then return x,y,z,map end
     if (not map or map==0) and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition
         and C_Map.GetBestMapForUnit("player")==1458 then
         local point = C_Map.GetPlayerMapPosition(1458,"player")
@@ -179,7 +181,7 @@ function P.approach(enabled, reset)
     local baseline = reset or map~=lastMap or dx*dx+dy*dy>50^2
     lastX,lastY,lastMap = x,y,map
     if baseline then latched,candidate=nil,nil end
-    local flight = enabled.flightMaster~=false and flightAt(x,y,z,map,side)
+    local flight = enabled.flightMaster~=false and flightAt(x,y,map,side)
     local place = flight or (z and not baseline and enabled.cityExit~=false and exitAt(x,y,z,map,side))
     local entered = place and place~=latched and not baseline
     -- A baseline inside the radius suppresses only the arrival itself.

@@ -66,3 +66,6 @@ Keep lessons concrete. Test a skill unlock followed by disable, unlearn and
 relearn. A completed list reopened with Hide completed must still show results.
 
 Before release, follow [.agents/skills/preflight-vendors/SKILL.md](.agents/skills/preflight-vendors/SKILL.md) to verify vendor lookups and waypoint compatibility.
+
+Use live merchant offers for transactions. A remembered price only supplies
+an estimate. Test quick visits with a closed checklist and changed quantities.

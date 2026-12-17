@@ -30,7 +30,7 @@ end
 function P.runTownAction(row, db)
     if not P.townAction(row,db) then return false end
     local slots = {}
-    local model = P.checklist(P.scan(db.enabled.allConsumables,slots),db)
+    local model = P.checklist(P.scan(db.enabled.allConsumables,slots,db),db)
     local remaining
     for _,live in ipairs(model[1]) do
         if live.key == row.key then remaining = live.townItems; break end

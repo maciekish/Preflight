@@ -13,14 +13,17 @@ By default, the checklist opens as you approach a flight master, head out of a c
 ## What it checks
 
 - **In town:** repairs, free bag space, junk to sell and crafting materials to bank.
-- **Supplies:** drinks, potions, class reagents and food your current pet can eat.
+- **Supplies:** drinks, potions, class reagents and food your last called pet can eat, even while you fly.
 - **Ammo:** how many full stacks you have across all your bags, plus any leftovers of the wrong type.
 - **Professions:** tools, fishing gear, camp supplies and soulbound items you can disenchant.
+- **Camp:** your Cozy Sleeping Bag appears on the checklist when the game confirms you own it; a bag in your personal bank still needs to be packed. You can turn this check off.
 - **Your own pack list:** drop in an item from your bags or paste a link and set the quantity you want.
 
 ## While you’re in town
 
 Hover over a dim action button to see what to buy, bank or sell. At a vendor you can sell junk, repair gear and restock supplies. The line below each action shows the total you’ll pay or receive. Preflight picks the best ammo you can use from that vendor. An amber **!** in the purchase tooltip means it’s an upgrade. At the bank you can stash spare reagents.
+
+A price with **≈** is an estimate. Preflight remembers the last price for your supplies and recalculates the total as you pack. Repair estimates include damaged gear in your bags. A live merchant quote always wins.
 
 Nothing is bought, sold, repaired or deposited without a click. Prefer a second click? Turn on **Settings → Town → Confirm actions**. Disenchanting is a reminder only.
 
@@ -30,11 +33,13 @@ With dual talents, **Settings → Talent build** follows your active build or le
 
 The gear opens a separate window for settings and your pack list. Pick a category on the left or search across all settings. Theme names sit on a sample of their own header art.
 
+Set bag limits under **Town** and **Supplies**. The defaults leave half your general bag space free and allow eight slots for consumables. Choose a reminder chime or silence it under **Sound**.
+
 Completed tasks get a green check over their game icon. Prefer the original symbols? Turn off **Settings → Display → Task icons**. Click a reminder to change its setting. Drag the drawer to any edge. It opens down from the top, up from the bottom or inward from a slim side rail. You can also use a floating window, adjust the scale and hide the minimap button.
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.5) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.0 or newer for paired previews and illustrated frames.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/tag/v0.9.0-beta.6) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.7.1 or newer for paired previews and illustrated frames.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

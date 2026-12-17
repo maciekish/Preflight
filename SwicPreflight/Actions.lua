@@ -19,6 +19,7 @@ end
 function P.priceText(row)
     local action = row and row.action
     if not action or action.used or action.session ~= P.interaction then return end
+    if action.estimate then return "≈ "..C_CurrencyInfo.GetCoinTextureString(action.estimate) end
     local price
     if action.icon == "sell" then
         if not action.pending then price = action.price end
@@ -41,6 +42,13 @@ repairPrice = function()
     if allowed and price and price > 0 then return price end
 end
 
+-- A remembered quote is for display only, keyed to every damaged copy.
+function P.learnRepair(state,db)
+    if not state.damage or (state.pending and next(state.pending)) then return end
+    local price=repairPrice()
+    if price then db.repairQuote={damage=state.damage,price=price} end
+end
+
 -- Keep the exact quote behind the visible button. Never turn an old
 -- waypoint click into a purchase just because a merchant opened.
 function P.action(row, db)
@@ -61,7 +69,9 @@ function P.action(row, db)
             or GetTime() >= pendingRepair.expires) then pendingRepair=nil end
         local tip=L("Repair all")
         if price and not pendingRepair then tip=tip.."  "..C_CurrencyInfo.GetCoinTextureString(price) end
-        return {icon="repair",price=price,pending=pendingRepair ~= nil,disabled=pendingRepair~=nil or row.ok or not price or GetMoney()<price,tip=tip}
+        local estimate=not price and not pendingRepair and not row.ok and row.estimate or nil
+        if estimate then tip=tip.."  ≈ "..C_CurrencyInfo.GetCoinTextureString(estimate) end
+        return {icon="repair",price=price,estimate=estimate,pending=pendingRepair ~= nil,disabled=pendingRepair~=nil or row.ok or not price or GetMoney()<price,tip=tip}
     end
     local offer=P.restock(row,db)
     if offer then
@@ -73,12 +83,14 @@ function P.action(row, db)
         if offer.disabled and offer.amount>0 then tip=tip.."\n"..L("Action unavailable") end
         return {icon="buy",tip=tip,disabled=offer.disabled,offer=offer}
     end
-    if row.key=="ammo" or row.key=="water" or
+    local estimate=not row.ok and P.supplyEstimate(row,db) or nil
+    if estimate or row.key=="ammo" or row.key=="water" or
         (row.id and row.goal and (row.section=="Class" or row.section=="Pack") and P.vendorHint(row.id)) then
         local tip = row.key=="ammo" and L("Best usable ammo at this vendor") or row.label
         if row.key=="water" then tip = row.hint or P.itemName(row.vendorItems[1]) end
         if row.ok then tip=tip.."\n"..L("Target reached") end
-        return {icon="buy",tip=tip,disabled=true}
+        if estimate then tip=tip.."  ≈ "..C_CurrencyInfo.GetCoinTextureString(estimate) end
+        return {icon="buy",tip=tip,estimate=estimate,disabled=true}
     end
 end
 

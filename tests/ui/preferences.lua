@@ -147,4 +147,62 @@ for _,mode in ipairs({true,false}) do
         open()
     end
 end
-print("PASS: version, account isolation, live header samples, dialog and action totals")
+-- Reminder choices are per-character radio settings and preview on selection.
+local played, stopped = {}, {}
+PlaySoundFile=function(path, channel)
+    assert(channel=="SFX")
+    played[#played+1]=path
+    return true,#played
+end
+StopSound=function(handle) stopped[#stopped+1]=handle end
+local function sound(code)
+    for _,o in ipairs(wow.frames) do
+        if o:IsVisible() and o.data and o.data.sound and o.data.code==code then return o end
+    end
+end
+local prefix="Interface\\AddOns\\SwicPreflight\\Media\\"
+setup()
+nav("Sound")
+assert(sound("classic").data.on and not sound("soft").data.on and db.reminderSound==nil)
+sound("soft"):Click()
+assert(db.reminderSound=="soft" and played[#played]==prefix.."Soft.ogg" and sound("soft").data.on)
+setup(db); nav("Sound")
+assert(sound("soft").data.on)
+sound("short"):Click()
+assert(db.reminderSound=="short" and played[#played]==prefix.."Short.ogg" and stopped[#stopped]==1)
+sound("off"):Click()
+assert(db.reminderSound=="off" and #played==2 and stopped[#stopped]==2 and sound("off").data.on)
+P.playReminder(db)
+assert(#played==2)
+setup(db); nav("Sound")
+assert(sound("off").data.on and db.reminderSound=="off")
+db.reminderSound="invalid"
+P.playReminder(db)
+assert(played[#played]==prefix.."Classic.ogg")
+setup(db); nav("Sound")
+assert(sound("classic").data.on)
+sound("classic"):Click()
+assert(db.reminderSound=="classic" and played[#played]==prefix.."Classic.ogg" and stopped[#stopped]==3)
+local search=wow.find(function(o) return o.kind=="EditBox" and o:GetWidth()==420 end)
+search:SetText("Soft double")
+assert(sound("soft") and not sound("short"))
+search:SetText("")
+-- All real categories, including dual-spec, fit above the version footer.
+model[2]={}
+for _,section in ipairs({"Display","Town","Supplies","Camp","Class","Tools"}) do
+    model[2][#model[2]+1]={section=section,key=section,label=section,on=true}
+end
+model[2][#model[2]+1]={section="Tools",profession="Fishing",key="pole",label="Pole",on=true}
+model.builds={{id=1,name="One"},{id=2,name="Two"}}
+open(2)
+local pack=wow.find(function(o) return o:IsVisible() and o.navKey=="Pack" end)
+local footer=assert(label("v1.2.3")):GetParent()
+assert(pack:GetBottom()>=footer:GetTop())
+local previous=PlaySoundFile
+PlaySoundFile=function() return false end
+P.playReminder(db)
+local count=#stopped
+P.playReminder(db)
+assert(#stopped==count)
+PlaySoundFile=previous
+print("PASS: version, account isolation, live header samples, dialog, sound and action totals")

@@ -1,12 +1,29 @@
 local _, P = ...
 local L = P.L
 
-local function pet()
+-- CanPetEatItem needs a live hunter pet. Save confirmed IDs, never counts:
+-- spending or restocking the same food must still update the checklist.
+local function pet(s,db)
+    local last = db and db.lastPet
     local _, hunterPet = HasPetUI()
     if hunterPet and UnitExists("pet") then
         local diet = C_PetInfo.GetPetFoodTypes()
-        if diet and #diet > 0 then return table.concat(diet, ", ") end
+        local guid = UnitGUID and UnitGUID("pet")
+        if diet and #diet>0 then
+            local text, level = table.concat(diet,", "), UnitLevel("pet")
+            if not last or last.diet~=text or (guid and guid~=last.guid)
+                or (level>0 and last.level~=level) then
+                last = {diet=text,guid=guid,level=level,foods={}}
+                if db then db.lastPet = last end
+            end
+            s.livePet = true
+        elseif last and guid and last.guid and guid~=last.guid then
+            -- The replacement pet's data has not arrived. Don't feed it on
+            -- the previous pet's authority, or discard the saved diet yet.
+            return
+        end
     end
+    if last then s.diet, s.petFoods = last.diet, last.foods end
 end
 
 -- Forever can return the expansion-specific skill line instead of its parent.
@@ -38,6 +55,26 @@ local function projectile(id)
     if sub == 3 then return 3 end              -- gun
 end
 
+-- Repair All covers each damaged instance, including spare gear. Never
+-- confuse a partial sum with a full estimate or count a banked item.
+local function damage(s,id,slot,now,max,bag)
+    if not s.wear or not now or not max or now>=max then return end
+    s.wear[#s.wear+1] = id..":"..now..":"..max
+    if not s.estimate then return end
+    local tip
+    if bag then
+        if C_TooltipInfo.GetBagItem then tip=C_TooltipInfo.GetBagItem(bag,slot) end
+    elseif C_TooltipInfo.GetInventoryItem then
+        tip=C_TooltipInfo.GetInventoryItem("player",slot)
+    end
+    local cost=tip and tip.repairCost
+    if (issecretvalue and issecretvalue(cost)) or type(cost)~="number" or cost<=0 then
+        s.estimate=nil
+    else
+        s.estimate=s.estimate+cost
+    end
+end
+
 local function equipped(s)
     for slot=1,18 do
         local id = GetInventoryItemID("player", slot)
@@ -47,6 +84,7 @@ local function equipped(s)
             if class == 2 and sub == 20 then s.poles[#s.poles+1] = id end
             local now, max = GetInventoryItemDurability(slot)
             if now and max and max > 0 then
+                damage(s,id,slot,now,max)
                 s.condition = math.min(s.condition, math.floor(100 * now / max))
             end
         end
@@ -73,6 +111,15 @@ local function readItem(s, id, allConsumables)
         return
     end
     local usable = required <= s.level
+    local drink = P.drinkTier(id,class)
+    local possible = not drink and quality>0 and
+        (class==0 and sub==5 or class==7 and sub==8 or otherMeals[id])
+    if s.livePet and quality>0 and class~=12 then
+        -- Keep negative observations only for plausible food, not every
+        -- piece of gear the character has ever looted.
+        local accepted = C_PetInfo.CanPetEatItem(id)
+        if accepted or possible then s.petFoods[id] = accepted end
+    end
     local item = {
         name=name, count=0, stack=stack, reagent=reagent,
         junk=quality == 0 and price > 0, price=price,
@@ -81,9 +128,10 @@ local function readItem(s, id, allConsumables)
         ammo=usable and class == 6 and sub == s.ammo,
         -- Type and level are separate: a high-level arrow is still an arrow.
         wrongAmmo=s.ammo and class == 6 and (sub == 2 or sub == 3) and sub ~= s.ammo,
-        water=usable and (P.drinkTier(id, class) or 0) >= s.tier,
+        water=usable and (drink or 0) >= s.tier,
         supplySlots=((allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))) and 0 or nil,
-        edible=s.diet and quality > 0 and class ~= 12 and C_PetInfo.CanPetEatItem(id),
+        uncertainFood=s.petFoods and possible and s.petFoods[id]==nil,
+        edible=s.petFoods and quality>0 and class~=12 and s.petFoods[id],
     }
     if class == 2 and sub == 20 and usable and not s.worn[id] and (s.skills[356] or 0) >= (poleRank[id] or 1) then
         s.poles[#s.poles+1] = id
@@ -173,16 +221,20 @@ local function ammoBag(bag, family)
     if class == 11 then return sub end
 end
 
-function P.scan(allConsumables, townSlots)
+function P.scan(allConsumables, townSlots, db)
     local _, class = UnitClass("player")
     local s = {
         class=class, level=math.max(1, UnitLevel("player")), skills=professions(),
-        condition=100, free=0, drinks=0, rounds=0, ammoStack=0, slots=0,
+        condition=100, free=0, generalSlots=0, drinks=0, rounds=0, ammoStack=0, slots=0,
         supplySlots=0, mergeableSlots=0,
         items={}, worn={}, pending={}, poles={},
     }
-    if class == "HUNTER" then s.diet = pet() end
+    if class == "HUNTER" then pet(s,db) end
     s.tier, s.water = P.waterTarget(s.level)
+    if not townSlots and (not db or db.enabled.repair~=false) then
+        s.wear={}
+        s.estimate=C_TooltipInfo and C_Container.GetContainerItemDurability and 0 or nil
+    end
     equipped(s)
     s.disenchant = not townSlots and s.skills[333] and C_SpellBook.IsSpellKnown(13262)
     local saved = s.disenchant and savedGear()
@@ -197,13 +249,19 @@ function P.scan(allConsumables, townSlots)
             local matches = kind and kind == s.ammo
             if matches then s.slots = s.slots + slots end
             if not kind and (family or 0) == 0 and bag ~= Enum.BagIndex.ReagentBag then
+                s.generalSlots = s.generalSlots + slots
                 s.free = s.free + free
             end
             for slot=1,slots do
                 local info = C_Container.GetContainerItemInfo(bag, slot)
                 if info then
                     local id, n = info.itemID, info.stackCount
-                    local item = s.items[id] or readItem(s, id, allConsumables)
+                    if s.wear and C_Container.GetContainerItemDurability then
+                        local now,max=C_Container.GetContainerItemDurability(bag,slot)
+                        damage(s,id,slot,now,max,bag)
+                    end
+                    if id == 211527 then s.sleepingBag = true end
+                    local item = s.items[id] or readItem(s, id, allConsumables ~= false)
                     if item then
                         item.count = item.count + n
                         -- Binding, bonuses and refund eligibility belong to the
@@ -237,6 +295,23 @@ function P.scan(allConsumables, townSlots)
                 end
             end
         end
+    end
+    -- Compare client counts, not a cached ownership flag: a stale carried
+    -- count must not be mistaken for an item in this character's bank.
+    -- The bank count may also be available while the bank is closed.
+    if not s.sleepingBag and C_Item.GetItemCount then
+        local carried = C_Item.GetItemCount(211527, false, false, false, false)
+        local withBank = C_Item.GetItemCount(211527, true, false, false, false)
+        if carried and carried > 0 then
+            -- A count without a physical slot is not a confirmed bank item.
+            s.pending[211527] = true
+        elseif carried and withBank and withBank > carried then
+            s.sleepingBag = true
+        end
+    end
+    if s.wear and #s.wear>0 then
+        table.sort(s.wear)
+        s.damage=table.concat(s.wear,";")
     end
     P.readTalents(s)
     return s

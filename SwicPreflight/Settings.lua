@@ -2,6 +2,21 @@ local _, P = ...
 local media = "Interface\\AddOns\\SwicPreflight\\Media\\"
 local L, UI = P.L, SwicUI
 
+local sounds = {classic="Classic", soft="Soft", short="Short"}
+local soundHandle
+local function selectedSound(db)
+    return (db.reminderSound == "off" or sounds[db.reminderSound]) and db.reminderSound or "classic"
+end
+
+function P.playReminder(db)
+    if soundHandle then StopSound(soundHandle); soundHandle = nil end
+    local clip = sounds[selectedSound(db)]
+    if clip then
+        local played, handle = PlaySoundFile(media..clip..".ogg", "SFX")
+        if played then soundHandle = handle end
+    end
+end
+
 -- Names are player-entered text, not WoW markup or stable identifiers.
 local function talentOptions(builds, selected)
     local note = L("Only affects this checklist. Your active talents stay unchanged.")
@@ -67,11 +82,21 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
     local function toggle(row)
         db.enabled[row.preference or row.key] = not row.on
         if row.key == "drawer" then host:SetDrawer(db.enabled.drawer) end
+        if row.key=="vectorArt" and host.SetVectorArtwork then
+            host:SetVectorArtwork(db.enabled.vectorArt)
+            f:SetVectorArtwork(db.enabled.vectorArt)
+        end
         if row.key == "minimap" then showMinimap(db.enabled.minimap) end
         clear()
         refresh(row.key)
     end
     local function remove(row)
+        if row.key=="space" or row.key=="foodSlots" then
+            db.targets[row.key] = nil
+            clear()
+            refresh()
+            return
+        end
         if deleting ~= row.id then
             deleting = row.id
             draw()
@@ -95,6 +120,11 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             local theme = artistic and row.variant or row.theme
             host:SetTheme(theme.id)
             f:SetTheme(theme.id)
+        elseif row.sound then
+            db.reminderSound = row.code
+            P.playReminder(db)
+            clear()
+            refresh()
         elseif row.language then
             db.language = row.code
             P.setLanguage(db.language)
@@ -110,25 +140,46 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         elseif row.theme then
             return {icon=row.on and "C" or "", value="", preview=row.theme, variant=row.variant,
                 detail=row.classTheme and L(row.theme.name), wide=true}
+        elseif row.sound then
+            return {icon=row.on and "C" or "0", value="", muted=not row.on, wide=true}
         elseif row.language then
             return {icon=row.on and "C" or "0", value="", detail=row.code or P.locale,
                 muted=not row.on, wide=true}
         end
         local sub = row.detail or (row.setting and row.label) or (row.id and row.tip)
+        if row.key=="vectorArt" then
+            sub=L("Textures")
+            if row.on then
+                if not host.VectorStatus then
+                    sub=L("Using texture fallback")
+                elseif not host.theme.artistic then
+                    sub=L("Select an artistic theme")
+                else
+                    local svg,total=host:VectorStatus()
+                    local settingsSVG,settingsTotal=f:VectorStatus()
+                    svg,total=svg+settingsSVG,total+settingsTotal
+                    if total==0 then sub=L("No visible border")
+                    elseif svg==total then sub=L("SVG: %d/%d",svg,total)
+                    else sub=L("SVG: %d/%d · Textures: %d",svg,total,total-svg) end
+                end
+            end
+        end
         local confirm = deleting ~= nil and deleting == row.id
         if row.section == "Pack" then
             sub = L("In bags: %d",row.carried) .. (row.on and "" or "  /  " .. L("Paused"))
             if confirm then sub = L("Click again to remove") end
         end
+        local reset = (row.key=="space" or row.key=="foodSlots") and db.targets[row.key]~=nil
         local amount = row.goal and ((row.ceiling and "≤ " or "")..row.goal..(row.max == 100 and "%" or ""))
         return {name=row.setting, detail=sub, amount=amount, muted=not row.on, wide=not row.goal,
-            editTip=L("Change the target amount."), removable=row.section=="Pack", confirm=confirm,
-            removeTip=L("Remove from the pack list. Click twice to confirm.")}
+            editTip=L("Change the target amount."), removable=reset or row.section=="Pack", confirm=confirm,
+            removeTip=reset and L("Restore the default limit.") or L("Remove from the pack list. Click twice to confirm.")}
     end
     local placement = db.settingsPosition or {anchor="CENTER",x=0,y=0}
     db.settingsPosition = placement
     placement.enabled, placement.scalePercent, placement.theme = {drawer=false},db.scalePercent,db.theme
     local opts = {
+        vectorArt=db.enabled.vectorArt~=false,
         id="SwicPreflightSettings", title="Preflight - Always ready", brand="P R E F L I G H T",
         background=media.."Horizon", drawerBackground=media.."DrawerHorizon",
         tabs={"Checklist","Settings","Pack list"}, translate=L,
@@ -223,6 +274,13 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             languages[#languages+1] = {language=true,label=lang[2],code=lang[1],on=db.language==lang[1]}
         end
         groups[#groups+1] = {key="Language",name="Language",rows=languages}
+        local sound = selectedSound(db)
+        local options = {}
+        for _,option in ipairs({{"classic","Classic cabin"},{"soft","Soft double"},
+                {"short","Short call"},{"off","Off"}}) do
+            options[#options+1] = {sound=true, code=option[1], label=L(option[2]), on=sound==option[1]}
+        end
+        groups[#groups+1] = {key="Sound",name="Sound",rows=options}
         return groups
     end
     draw = function()
@@ -241,6 +299,14 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             local menu = {}
             for i,g in ipairs(groups) do menu[i]=g end
             menu[#menu+1] = {key="Pack",name="Pack list",divider=true}
+            local height = metrics.padding/2 + #menu*metrics.navHeight
+            for _,item in ipairs(menu) do if item.divider then height=height+metrics.padding end end
+            local available = metrics.settingsHeight-metrics.settingsHeader-metrics.progress-metrics.footerHeight
+            if height>available then
+                for i,item in ipairs(menu) do
+                    if item.divider then menu[i]={key=item.key,name=item.name} end
+                end
+            end
             f:Navigation(menu,query=="" and selected or nil)
             if not pack and query=="" then
                 groups = chosen.key=="Theme" and chosen.children or {chosen}
@@ -269,8 +335,8 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             end
             db.collapsed[row.section] = false
         end
-        draw()
         f:Show()
+        draw()
         if row and row.goal then f.inline:Begin(row,row.profession or row.section) end
     end
     submit = function()

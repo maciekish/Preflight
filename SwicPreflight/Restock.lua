@@ -2,13 +2,20 @@ local _, P = ...
 local session, pending = nil, {}
 local supplyClasses = {[0]=true,[5]=true,[6]=true,[7]=true,[15]=true}
 
-local function eligible(row, db)
-    return P.merchantOpen and row and row.on and db.enabled[row.preference or row.key] ~= false
+local function supply(row, db)
+    return row and row.on and db.enabled[row.preference or row.key] ~= false
         and (row.key == "ammo" or row.key == "water"
             or (row.id and row.goal and (row.section == "Class" or row.section == "Pack")))
-        and not P.bankOpen and not InCombatLockdown() and MerchantFrame and MerchantFrame:IsShown()
+end
+
+local function atMerchant()
+    return P.merchantOpen and not P.bankOpen and not InCombatLockdown() and MerchantFrame and MerchantFrame:IsShown()
         and C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Merchant)
-        and MerchantFrame.selectedTab == 1 and not InRepairMode() and not SpellIsTargeting() and not GetCursorInfo()
+        and MerchantFrame.selectedTab == 1
+end
+
+local function eligible(row, db)
+    return supply(row,db) and atMerchant() and not InRepairMode() and not SpellIsTargeting() and not GetCursorInfo()
 end
 
 -- Restrict quotes to ordinary coin purchases. Grade comes from the current
@@ -40,7 +47,7 @@ local function stock(index, exact, s, pack)
     local bundles = math.floor(limit/item.stackCount)
     if bundles < 1 then return end
     return {id=id, index=index, name=name, level=level, quality=quality, stack=stack,
-        bundle=item.stackCount, cost=item.price, limit=bundles}
+        bundle=item.stackCount, cost=item.price, required=required, limit=bundles}
 end
 
 local function higher(item, level, quality)
@@ -67,17 +74,8 @@ local function upgrade(item,s)
     return carried
 end
 
-local function quote(row,db,s)
-    if next(s.pending) then return end
-    local exact,goal,held = row.id,row.goal,0
-    if row.key == "ammo" then
-        if not s.ammo or (not db.enabled.loose and s.slots == 0) then return end
-        held = s.rounds
-    elseif row.key == "water" then
-        exact,held = s.water,s.drinks
-    elseif s.items[exact] then
-        held = s.items[exact].count
-    end
+local function bestStock(row,s)
+    local exact = row.key=="water" and s.water or row.id
     local best
     for index=1,GetMerchantNumItems() do
         local item, loading = stock(index,exact,s,row.section=="Pack")
@@ -86,12 +84,54 @@ local function quote(row,db,s)
             best = item
         end
     end
-    if not best then return end
+    return best
+end
+
+local function target(row,db,s,item)
     if row.key == "ammo" then
-        best.upgrade = upgrade(best,s)
-        goal = db.enabled.loose and (db.targets.loose or 200)
-            or s.slots * (s.ammoStack > 0 and s.ammoStack or best.stack)
+        local goal = db.enabled.loose and (db.targets.loose or 200)
+            or s.slots * (s.ammoStack > 0 and s.ammoStack or item.stack)
+        return goal,s.rounds
     end
+    if row.key=="water" then return row.goal,s.drinks end
+    return row.goal,s.items[row.id] and s.items[row.id].count or 0
+end
+
+local function priceKey(row,s)
+    if row.key=="ammo" then return s.ammo and "ammo:"..s.ammo end
+    return row.key=="water" and s.water or row.id
+end
+
+-- Save only the last usable bundle price, never a merchant index, purchase
+-- limit or held quantity. Include completed rows and visits with the UI shut.
+function P.learnSupplies(model,db,s)
+    if not atMerchant() then return end
+    for _,row in ipairs(model[1]) do
+        local key = supply(row,db) and priceKey(row,s)
+        local item = key and bestStock(row,s)
+        if item then
+            db.supplyQuotes = db.supplyQuotes or {}
+            db.supplyQuotes[key] = {cost=item.cost,bundle=item.bundle,stack=item.stack,required=item.required}
+        end
+    end
+end
+
+function P.supplyEstimate(row,db)
+    local s = row.restockState
+    if not db.supplyQuotes or not s or row.ok or not supply(row,db) or next(s.pending) then return end
+    local item = db.supplyQuotes[priceKey(row,s)]
+    if not item or item.required>s.level then return end
+    local goal,held = target(row,db,s,item)
+    if goal>held then return math.ceil((goal-held)/item.bundle)*item.cost end
+end
+
+local function quote(row,db,s)
+    if next(s.pending) then return end
+    if row.key=="ammo" and (not s.ammo or (not db.enabled.loose and s.slots==0)) then return end
+    local best = bestStock(row,s)
+    if not best then return end
+    if row.key=="ammo" then best.upgrade = upgrade(best,s) end
+    local goal,held = target(row,db,s,best)
     -- The merchant quotes a price per bundle. BuyMerchantItem takes units,
     -- and the client limits a single purchase to GetMerchantItemMaxStack.
     local bundles = math.min(best.limit, math.ceil(math.max(0,goal-held)/best.bundle))
@@ -118,7 +158,7 @@ end
 
 function P.restock(row,db)
     if not eligible(row,db) then return end
-    return quote(row,db,row.restockState or P.scan(db.enabled.allConsumables))
+    return quote(row,db,row.restockState or P.scan(db.enabled.allConsumables,nil,db))
 end
 
 function P.buySupply(row,db,offer)
@@ -127,7 +167,7 @@ function P.buySupply(row,db,offer)
     offer.used = true
     -- Rebuild the actual active row: the player may have gained a level,
     -- removed a pack item, switched gear, or changed a target while deciding.
-    local state = P.scan(db.enabled.allConsumables)
+    local state = P.scan(db.enabled.allConsumables,nil,db)
     local model = P.checklist(state,db)
     for _,active in ipairs(model[1]) do
         if active.key == row.key and active.preference == row.preference and eligible(active,db) then

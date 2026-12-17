@@ -179,4 +179,62 @@ assert(not buy(quote()))
 row.section="Tools"; assert(not quote())
 row={key="wrongAmmo",on=true}; assert(not quote())
 assert(not buy(nil))
+
+-- Visiting a merchant with full bags still teaches the prices. No call to
+-- quote() or a purchase handler is needed, including with the panel hidden.
+db={enabled={},targets={}}
+state={ammo=3,level=35,slots=14,ammoStack=200,rounds=2800,
+    pending={},items={[17031]={count=1}},water=1708,drinks=5}
+local shot={key="ammo",section="Supplies",on=true,restockState=state}
+local drink={key="water",section="Supplies",on=true,goal=5,restockState=state}
+local rune={key="i17031",section="Class",id=17031,on=true,goal=3,restockState=state}
+local pack={key="p17032",section="Pack",id=17032,on=true,goal=2,restockState=state}
+local model={{shot,drink,rune,pack,{label="Checking inventory"}}}
+local function learn() P.learnSupplies(model,db,state) end
+local function estimate(entry) return P.supplyEstimate(entry,db) end
+stock={listing(2512,5,200),listing(3033,70,200),listing(2516,9,200),listing(11284,80,200),
+    listing(1708,30,5),listing(1645,50,5),listing(17031,1000,1),listing(17032,2000,1)}
+limit=200
+assert(not estimate(shot))
+P.merchantOpen=false; learn(); assert(not db.supplyQuotes)
+P.merchantOpen=true; interacting=false; learn(); assert(not db.supplyQuotes)
+interacting=true; learn()
+assert(db.supplyQuotes and not db.supplyQuotes[1645],"ignore drinks outside the selected tier")
+assert(not estimate(shot) and not estimate(drink))
+assert(estimate(rune)==2000 and estimate(pack)==4000)
+P.merchantOpen=false
+db={supplyQuotes=db.supplyQuotes,enabled={},targets={}} -- reload
+state.rounds=2399; state.drinks=1
+assert(estimate(shot)==210 and estimate(drink)==30,"round up the entire shortfall, not one click")
+assert(not P.restock(shot,db) and not P.buySupply(shot,db,nil),"no order from a saved price")
+state.ammo=2; assert(not estimate(shot),"never quote bullets for a bow")
+state.ammo=nil; assert(not estimate(shot))
+state.ammo=3; state.level=20; assert(not estimate(shot),"unusable grade")
+state.level=35; state.slots=0; assert(not estimate(shot))
+db.enabled.loose=true; db.targets.loose=2500; assert(estimate(shot)==70)
+state.water=1645; assert(not estimate(drink),"tier change")
+state.water=1708; drink.goal=13; assert(estimate(drink)==90)
+state.pending[1708]=true; assert(not estimate(drink)); state.pending={}
+stock[5].price=25
+P.merchantOpen=true
+assert(P.restock(drink,db).price==75 and estimate(drink)==90,"a fresh offer must ignore the cached estimate")
+learn()
+assert(estimate(drink)==75,"learn a new price on the next visit")
+drink.preference="spec:1:water"; db.enabled[drink.preference]=false
+stock[5].price=15; learn()
+assert(not estimate(drink))
+db.enabled[drink.preference]=true
+assert(estimate(drink)==75,"disabled talent-build checks do not learn new prices")
+stock[5].price=12; stock[5].hasExtendedCost=true
+stock[2].price=2; cold=3033
+learn()
+assert(estimate(drink)==75 and estimate(shot)==70,"invalid and unresolved stock must not corrupt a quote")
+cold=nil; stock[2].numAvailable=0
+learn(); assert(estimate(shot)==9,"learn the best usable in-stock grade at this merchant")
+state.ammo=2; learn(); assert(estimate(shot)==5)
+state.ammo=3; assert(estimate(shot)==9,"retain independent quotes for both weapon types")
+pack.on=false; assert(not estimate(pack)); pack.on=true
+pack.id=1645; assert(not estimate(pack),"new personal item")
+drink.ok=true; assert(not estimate(drink))
+assert(#purchases==n,"learning and estimates never buy")
 print("PASS: confirmed single merchant orders, exact items, grades, bundles, targets and stale quotes")

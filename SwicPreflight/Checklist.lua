@@ -58,7 +58,7 @@ function P.checklist(s, db)
         end
         local row = {section=section, key=key, label=label, tip=tip, on=enabled,
                      preference=preference, goal=goal and (db.targets[preference or key] or db.targets[key] or goal)}
-        if P.merchantOpen then row.restockState = s end
+        row.restockState = s
         local dest = section == "Pack" and custom or checks
         dest[#dest+1] = row
         return row
@@ -101,6 +101,7 @@ function P.checklist(s, db)
     end
 
     add("Display", "drawer", L("Drawer layout"), L("Keep a compact bar on screen. Expand it to see remaining checks."), true)
+    add("Display", "vectorArt", L("Vector artwork"), L("Try SVG borders. Turn off to restore textures."),true)
     add("Display", "taskIcons", L("Task icons"), L("Show game icons with a green check when complete. Turn off for simple marks."), true)
     add("Display", "minimap", L("Minimap button"), L("Left-click: checklist. Right-click: settings."), true)
     add("Display", "exit", L("Show on leaving rest"), L("Open when the resting Zzz disappears. Waits for combat to end."), true)
@@ -118,10 +119,21 @@ function P.checklist(s, db)
     end
     local gear = add("Town", "repair", L("Repair gear"), L("Minimum durability of your most worn equipped item (%)."), true, 100)
     gear.max = 100
+    if s.damage and not next(s.pending) then
+        local saved=db.repairQuote
+        gear.estimate=saved and saved.damage==s.damage and saved.price or s.estimate
+    end
     status(gear, s.condition >= gear.goal, s.condition .. "%", L("Repair to %d%%", gear.goal))
-    local space = add("Town", "space", L("Free bag slots"), L("General storage only; excludes specialty bags."), false, 8)
-    count(space, s.free)
-    space.hint = L("Free %d more slots", space.goal-s.free)
+    -- This target follows equipment changes until the player saves a fixed number.
+    local half = math.ceil((s.generalSlots or 0)/2)
+    local space = add("Town", "space", L("Free bag slots"), L("General storage only; excludes specialty bags."), true, half)
+    space.setting = L("Minimum free slots")
+    space.detail = not db.targets.space and L("Automatic: half of bag space") or nil
+    space.search = space.setting
+    if half > 0 then
+        count(space, s.free)
+        if not space.ok then space.hint = L("Free %d more slots", space.goal-s.free) end
+    end
 
     local arrows = s.ammo == 2
     local ammo = add("Supplies", "ammo", s.ammo and (arrows and L("Arrows") or L("Shot")) or L("Ranged ammo"),
@@ -162,31 +174,54 @@ function P.checklist(s, db)
     end
 
     local capacity = add("Supplies", "foodSlots", L("Food & drink slots"),
-        L("Maximum bag slots for food and drink combined. Each stack uses one slot."), false, 4)
+        L("Maximum bag slots for food and drink combined. Each stack uses one slot."), true, 8)
     local all = add("Supplies","allConsumables",L("Include all consumables"),
-        L("Count potions, flasks and other consumables toward the same slot limit."),false)
-    all.search = capacity.label.." "..capacity.tip.." "..L("Consumable slots")
-    capacity.search = all.search.." "..all.label.." "..all.tip
-    if all.on then
-        capacity.label, capacity.tip = L("Consumable slots"), all.tip
-    end
-    local used, mergeable = s.supplySlots or 0, s.mergeableSlots or 0
+        L("Include potions, flasks and other consumables in the same limit."),true)
+    local units = add("Supplies","countItems",L("Count individual items"),
+        L("Count every item instead of occupied slots."),false)
+    capacity.setting = L("Maximum consumables")
+    local search = table.concat({capacity.setting,capacity.label,capacity.tip,L("Consumable slots"),
+        all.label,all.tip,units.label,units.tip}," ")
+    capacity.search, all.search, units.search = search,search,search
     capacity.ceiling = true
-    local excess = used-capacity.goal
-    local hint
-    if excess > 0 then
-        hint = mergeable > 0 and L("Merge stacks: save %d",mergeable) or L("Slots over limit: %d",excess)
+    if all.on then capacity.label, capacity.tip = L("Consumable slots"), all.tip end
+    if units.on then
+        capacity.label = L(all.on and "Consumable items" or "Food & drink items")
+        capacity.tip = units.tip
     end
-    if used > 0 then
-        local stacks = {}
+    local used, stacks = 0, {}
+    if (s.supplySlots or 0)>0 then
         for _,v in pairs(s.items) do
-            if v.supplySlots then stacks[#stacks+1] = v.supplySlots.."× "..v.name end
+            if v.supplySlots then
+                local n = units.on and v.count or v.supplySlots
+                used = used+n
+                stacks[#stacks+1] = n.."× "..v.name
+            end
         end
         capacity.tip = capacity.tip.."\n"..listItems(stacks)
+    end
+    if not units.on then used = s.supplySlots or 0 end
+    local excess, hint = used-capacity.goal
+    if excess > 0 then
+        if units.on then hint = L("Items over limit: %d",excess)
+        elseif (s.mergeableSlots or 0)>0 then hint = L("Merge stacks: save %d",s.mergeableSlots)
+        else hint = L("Slots over limit: %d",excess) end
     end
     status(capacity,excess <= 0,used.." / "..capacity.goal,hint)
 
     P.supplies(s, item, group, packed, db.enabled)
+    -- This unique, soulbound item has no quantity or shopping controls.
+    if not packed[211527] then
+        local bag = add("Camp","i211527",P.itemName(211527),
+            L("Check the sleeping bag only when owned. Banked items are not packed."),true)
+        bag.iconItem = 211527
+        if s.sleepingBag and not s.pending[211527] then
+            if bag.on then keep[211527] = true end
+            local carried = s.items[211527] and s.items[211527].count > 0
+            status(bag,not not carried,carried and L("Packed") or L("Missing"),
+                not carried and L("Collect from your bank") or nil)
+        end
+    end
     local camp = add("Camp","camping",L("Camping"),L("Basic Campfire"),false,2)
     local missing, needs = {}, {}
     local function component(id, goal)
@@ -214,19 +249,21 @@ function P.checklist(s, db)
     end
     if s.class == "HUNTER" and s.level >= 10 then
         local food = add("Supplies", "food", L("Pet food"),
-            s.diet and L("Active pet diet: %s", s.diet) or L("Call your pet to check its diet"), true, 2)
+            s.diet and L(s.livePet and "Active pet diet: %s" or "Last pet diet: %s", s.diet) or L("Call your pet to check its diet"), true, 2)
         if not s.diet then
             -- Keep the manual check incomplete, but don't interrupt on a guess.
             food.unverified = true
             status(food, false, L("Call pet"), L("Call your pet to check its diet"))
         else
             food.vendorHint = L("Check the pet diet, then look for a matching food vendor.")
-            local n, candidates = 0, {}
+            local n, unknown, candidates = 0, 0, {}
             for id, v in pairs(s.items) do
                 if v.edible then
                     if not food.iconItem or id<food.iconItem then food.iconItem=id end
                     n = n + v.count
                     if v.reagent and not keep[id] then candidates[#candidates+1] = id end
+                elseif v.uncertainFood then
+                    unknown = unknown + v.count
                 end
             end
             -- Prefer ordinary food. Keep only as many edible materials as needed.
@@ -237,8 +274,18 @@ function P.checklist(s, db)
                 if food.on and total > spare then keep[id] = total - spare end
                 spare = math.max(0, spare - total)
             end
-            count(food, n)
-            if not food.ok then food.hint = L("Get %d more: %s", food.goal-n, s.diet) end
+            if food.on and n<food.goal and unknown>0 then
+                for id,v in pairs(s.items) do
+                    if v.uncertainFood and v.reagent then keep[id] = true end
+                end
+            end
+            if n<food.goal and n+unknown>=food.goal then
+                food.unverified = true
+                status(food,false,L("Call pet"),L("Call your pet to check its diet"))
+            else
+                count(food,n)
+                if not food.ok then food.hint = L("Get %d more: %s",food.goal-n,s.diet) end
+            end
         end
     end
     local materials, trash, leftovers, wrongCount = {}, {}, {}, 0

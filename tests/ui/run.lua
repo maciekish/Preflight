@@ -57,7 +57,7 @@ local function setup(drawer, collected, saved, engineering)
     ChatFrameUtil = {InsertLink=function() end}
     db = P.defaults(saved or {enabled={drawer=drawer}, pack={279950,4470}, targets={p279950=2,p4470=3}})
     bags = {
-        class="MAGE", level=46, water=8766, drinks=2, condition=100, free=7,
+        class="MAGE", level=46, water=8766, drinks=2, condition=100, free=12, generalSlots=24,
         skills={[202]=engineering or 175,[356]=44}, poles={6256}, worn={}, pending={},
         items={
             [17056]={count=13}, [17032]={count=4}, [17031]={count=1},
@@ -355,16 +355,54 @@ local function settings(drawer)
         click("Show completed")
         assert(not db.hideReady)
     end
-    bags.supplySlots, bags.mergeableSlots, db.enabled.foodSlots = 6,2,true
+    bags.supplySlots, bags.mergeableSlots = 10,2
     refresh()
-    assert(row("foodSlots").data.value == "6 / 4")
+    assert(row("foodSlots").data.value == "10 / 8")
     row("foodSlots"):Click()
     box = inline("foodSlots")
-    assert(box:GetText()=="4")
+    assert(box:GetText()=="8")
     box:SetText("3")
     box:Fire("OnEnterPressed")
     closed()
     assert(db.targets.foodSlots == 3)
+    row("foodSlots").remove:Click()
+    assert(db.targets.foodSlots==nil and row("foodSlots").data.goal==8)
+    local target = edit("foodSlots")
+    target:SetText("3"); target:Fire("OnEnterPressed")
+    nav("Town")
+    assert(row("space").data.goal==12)
+    target=edit("space")
+    target:SetText("9"); target:Fire("OnEnterPressed")
+    bags.generalSlots=28;refresh()
+    assert(row("space").data.goal==9)
+    row("space").remove:Click()
+    assert(db.targets.space==nil and row("space").data.goal==14)
+    bags.generalSlots=24; refresh()
+    nav("Display")
+    assert(row("vectorArt").data.on)
+    assert(row("vectorArt").detail:GetText()=="Select an artistic theme")
+    panel:SetTheme("DRUID:art")
+    panel.settings:SetTheme("DRUID:art")
+    nav("Display")
+    local _,a=panel:VectorStatus()
+    local _,b=panel.settings:VectorStatus()
+    local total=a+b
+    assert(total>0)
+    assert(row("vectorArt").detail:GetText()=="SVG: 0/"..total.." · Textures: "..total, row("vectorArt").detail:GetText().." expected "..total)
+    for _,view in ipairs({panel,panel.settings}) do
+        for part in pairs(view.ui.parts) do
+            part.SetSVG=function() return true end
+            part.ClearSVG=function() end
+        end
+    end
+    row("vectorArt"):Click()
+    assert(db.enabled.vectorArt==false and not panel.options.vectorArt and not panel.settings.options.vectorArt)
+    assert(row("vectorArt").detail:GetText()=="Textures")
+    row("vectorArt"):Click()
+    assert(db.enabled.vectorArt and panel.options.vectorArt and panel.settings.options.vectorArt)
+    assert(row("vectorArt").detail:GetText()=="SVG: "..total.."/"..total, row("vectorArt").detail:GetText())
+    panel:SetTheme("default")
+    panel.settings:SetTheme("default")
     panel.settings:Hide()
     assert(row("foodSlots").data.hint == "Merge stacks: save 2")
     fold("Tools"); absent("rod")
@@ -630,7 +668,7 @@ local function departure(drawer,faction)
     assert(select(2,mount:GetCenter())>level and mount:GetRight()<=panel:GetRight()+.01)
     step(.19)
     assert(panel:IsDeparting() and #wow.frames == created)
-    if drawer then assert(panel:GetHeight()<66 and find(function(f) return f:GetParent()==bar and f.kind=="FontString" and f:GetText()=="13 / 13" end))
+    if drawer then assert(panel:GetHeight()<66 and find(function(f) return f:GetParent()==bar and f.kind=="FontString" and f:GetText()=="15 / 15" end))
     else assert(panel:GetAlpha()<1) end
     step(.19)
     assert(panel:IsDeparting())
@@ -667,7 +705,7 @@ local function departure(drawer,faction)
         barButton(343):Click(); step(.24)
         assert(not panel:IsShown() and bar:IsShown())
         bags.items[279950].count=1; refresh()
-        assert(not panel:IsShown() and find(function(f) return f:GetParent()==bar and f.kind=="FontString" and f:GetText()=="12 / 13" end))
+        assert(not panel:IsShown() and find(function(f) return f:GetParent()==bar and f.kind=="FontString" and f:GetText()=="14 / 15" end))
         barButton(302):Click()
         row("drawer"):Click(); assert(not bar:IsShown())
         row("drawer"):Click(); assert(bar:IsShown())

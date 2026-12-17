@@ -89,7 +89,7 @@ function P.panel(db, refresh, open)
         drawerBackground=media.."DrawerHorizon", sideDrawers=true,
         icon=media.."Compass", minimapTip="Left-click: checklist. Right-click: settings.",
         closeTip="Close until the next departure. Open again with /pflight.",
-        standalone=true, tabs={"Checklist","Settings","Pack list"}, translate=L,
+        standalone=true, vectorArt=db.enabled.vectorArt~=false, tabs={"Checklist","Settings","Pack list"}, translate=L,
         open=open, click=click, describe=describe, waypoint=P.navigate, action=actionClick,
         select=open, redraw=function() draw() end,
         hidden=function()

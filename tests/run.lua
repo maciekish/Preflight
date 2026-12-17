@@ -129,7 +129,7 @@ local function reset(c,l)
     db=P.defaults({})
 end
 local function scan()
-    model=P.checklist(P.scan(db.enabled.allConsumables),db)
+    model=P.checklist(P.scan(db.enabled.allConsumables,nil,db),db)
     rows={}
     for _, list in ipairs({model[2],model[3]}) do
         for _,row in ipairs(list) do
@@ -241,6 +241,38 @@ do
     P.resetTalents()
 end
 
+-- The optional-by-ownership sleeping bag is a default-on Camp setting.
+do
+    reset("ROGUE",30)
+    local total, carried = 0, 0
+    C_Item.GetItemCount = function(id, bank, uses, reagent, account)
+        eq(id,211527); eq(uses,false); eq(reagent,false); eq(account,false)
+        return bank and total or carried
+    end
+    local function visible()
+        for _,row in ipairs(model[1]) do if row.key=="i211527" then return true end end
+        return false
+    end
+    scan(); eq(rows.i211527.on,true); eq(rows.i211527.ok,nil,"not owned: no active check"); eq(visible(),false)
+    total=1; bags[0]={size=1,[1]={211527,1}}; scan()
+    eq(rows.i211527.ok,true,"carried sleeping bag"); eq(visible(),true)
+    P.bankOpen=true; bags[0][1]=nil; scan(); eq(rows.i211527.ok,false,"personal bank is not carried")
+    eq(rows.i211527.hint,"Collect from your bank")
+    P.bankOpen=false; scan(); eq(rows.i211527.ok,false,"client count available with bank closed")
+    bags[0][1]={211527,1}; scan(); eq(rows.i211527.ok,true,"withdrawn into bags")
+    bags[0][1]=nil; carried=1; scan()
+    eq(rows.i211527.ok,nil,"stale carried count is not a banked item"); eq(visible(),false)
+    eq(model.loading,true,"inconsistent counts cannot report Ready")
+    carried=0; total=0; scan(); eq(rows.i211527.ok,nil,"destroyed or transferred: no phantom check"); eq(visible(),false)
+    total=1; bags[0][1]={211527,1}; unknown=211527; scan()
+    eq(model.loading,true); eq(rows.i211527.ok,nil,"uncached carried item cannot be ready")
+    unknown=nil; db.enabled.i211527=false; scan(); eq(rows.i211527.on,false); eq(visible(),false)
+    db.enabled.i211527=true; db.targets.i211527=2; scan(); eq(rows.i211527.ok,true,"unique item ignores quantity")
+    eq(rows.i211527.goal,nil); eq(rows.i211527.iconItem,211527); eq(rows.i211527.id,nil)
+    db.pack={211527}; scan(); eq(rows.i211527,nil); eq(rows.p211527.ok,true)
+    C_Item.GetItemCount=nil
+end
+
 -- A stale preference or a class-inspired skin must not change eligibility.
 for _, c in ipairs({"WARRIOR","ROGUE"}) do
     reset(c,30)
@@ -298,7 +330,7 @@ bags[0][1][2]=200; bags[1][2]={2512,200}; gear[18]=12; scan(); eq(rows.ammo.ok,t
 bags[1].family=nil; bags[1].free=1; bags[1][2]=nil
 bags[2]={size=3,free=2,{2512,200}}
 bags[3]={size=3,free=3,family=8}
-scan(); eq(rows.ammo.value,"2 / 2 full"); eq(rows.space.value,"2 / 8")
+scan(); eq(rows.ammo.value,"2 / 2 full"); eq(rows.space.value,"2 / 4","only 7 slots accept ordinary loot")
 bags[1].free=0; bags[1][2]={2512,200}; bags[2],bags[3]=nil,nil
 scan(); eq(rows.ammo.ok,true)
 gear[18]=13; scan(); eq(rows.ammo.ok,false); eq(rows.ammo.value,"No ammo pouch")
@@ -317,14 +349,47 @@ eq(rows.ammo.value,"200 / 201","do not double count")
 eq(rows.wrongAmmo.value,"400","swap to bow includes leftover stacks in specialty bag")
 eq(rows.wrongAmmo.hint,"Shot with a bow or crossbow")
 bags[5]={size=4,free=3,{723,1}}; scan()
-eq(rows.food.ok,true); eq(rows.bank.ok,true); eq(rows.space.value,"0 / 8")
+eq(rows.food.ok,true); eq(rows.bank.ok,true); eq(rows.space.value,"0 / 2","ignore reagent bag and quiver")
 bags[5][1]={723,2}; scan(); eq(rows.bank.tip,"1x Item 723")
 define(724,12,0,1,20)
 bags[0][4]={724,5}; scan()
 eq(rows.food.value,"2 / 2","quest items are not rations")
 eq(rows.bank.ok,true,"ordinary meat is still needed")
 db.enabled.food=false; scan(); eq(rows.bank.tip,"2x Item 723")
-pet=false; scan(); eq(rows.food.ok,false)
+pet=false; scan(); eq(rows.food.ok,true,"dismissal keeps confirmed rations")
+-- Reproduce flight: one pet disappears, but the two portions are still packed.
+do
+    local getDiet,canEat=C_PetInfo.GetPetFoodTypes,C_PetInfo.CanPetEatItem
+    local current="cat"
+    function UnitGUID(unit) return unit=="pet" and pet and current or nil end
+    reset("HUNTER",35);pet=true
+    bags[0]={size=16,free=14,{117,2},{1645,5}}
+    scan();eq(rows.food.ok,true)
+    local full=model.total
+    pet=false;db=P.defaults(db)
+    C_PetInfo.CanPetEatItem=function() error("cannot query an absent pet") end
+    scan();eq(rows.food.value,"2 / 2","diet survives flight and reload")
+    eq(model.missing,0);eq(model.total,full);eq(rows.food.tip,"Last pet diet: Meat")
+    bags[0][1][2]=1;scan();eq(rows.food.value,"1 / 2");eq(rows.food.ok,false)
+    bags[0][1]=nil;bags[6]={size=1,{117,5}};scan();eq(rows.food.value,"0 / 2")
+    define(99998,7,8,1,20,1,true)
+    bags[0][1]={99998,2};scan()
+    eq(rows.food.unverified,true,"don't guess about new meat with no pet")
+    eq(rows.bank.ok,true,"don't bank possible rations")
+    bags[0][1]={117,2};scan();eq(rows.food.ok,true)
+    C_PetInfo.GetPetFoodTypes=function() return {} end
+    pet=true;scan();eq(rows.food.ok,true,"same pet temporarily has no diet data")
+    current="fox"
+    C_PetInfo.GetPetFoodTypes=function() return {"Fish"} end
+    C_PetInfo.CanPetEatItem=function(id) return id==723 end
+    scan();eq(rows.food.ok,false,"another pet drops old known foods")
+    bags[0][3]={723,2};scan();eq(rows.food.ok,true)
+    pet=false;scan();eq(rows.food.value,"2 / 2");eq(rows.food.tip,"Last pet diet: Fish")
+    bags[0][3]=nil;scan();eq(rows.food.ok,false,"old pet food cannot satisfy new diet")
+    C_PetInfo.GetPetFoodTypes,C_PetInfo.CanPetEatItem=getDiet,canEat
+    UnitGUID=nil
+    reset("HUNTER",35);scan();eq(rows.food.unverified,true,"another character learns its own diet")
+end
 
 -- Progress is measured in stacks, not occupied slots. Rearranging bags
 -- must never change the result, even when the last stack is split.
@@ -520,6 +585,35 @@ rank=40
 scan();eq(rows.pole.ok,false,"too little Fishing skill")
 gear[1]=123; condition=89; db.targets.repair=90; scan(); eq(rows.repair.ok,false)
 condition=90; scan(); eq(rows.repair.ok,true)
+do
+    local worn, carried, queries = 10023, 105, 0
+    local oldTip=C_TooltipInfo
+    C_TooltipInfo={
+        GetInventoryItem=function(unit,index)
+            eq(unit,"player"); eq(index,1); queries=queries+1
+            return {repairCost=worn}
+        end,
+        GetBagItem=function(b,i)
+            eq(b,0); eq(i,1); queries=queries+1
+            return carried and {repairCost=carried}
+        end,
+    }
+    C_Container.GetContainerItemDurability=function(b,i)
+        if b==0 and i==1 then return 0,80 end
+    end
+    condition=86; gear[1]=19970
+    scan(); eq(rows.repair.estimate,10128,"damaged equipped and bagged copies")
+    eq(queries,2)
+    local damage=rows.repair.restockState.damage
+    db.repairQuote={damage=damage,price=9000}
+    scan(); eq(rows.repair.estimate,9000,"use saved price for identical damage")
+    condition=85; scan(); eq(rows.repair.estimate,10128,"wear invalidates quote")
+    condition=86; gear[1]=123; scan(); eq(rows.repair.estimate,10128,"changed gear invalidates quote")
+    carried=nil; scan(); eq(rows.repair.estimate,nil,"no partial estimate")
+    carried=105;worn=0; scan(); eq(rows.repair.estimate,nil,"missing equipped price")
+    db.enabled.repair=false; queries=0; scan(); eq(queries,0)
+    C_TooltipInfo=oldTip; C_Container.GetContainerItemDurability=nil
+end
 
 reset("MAGE",60)
 for _,case in ipairs({
@@ -544,15 +638,37 @@ faction="Alliance";skills={185};scan();eq(rows.i279982.on,false);eq(rows.i279957
 skills={202}; db.enabled.i279949=true; bags[0][1]={279950,1};scan()
 eq(rows.i279949.ok,false,"do not weaken an explicit Repair Bot request")
 
+-- A percentage tracks bag replacements without writing a fixed target.
+reset("WARRIOR",20)
+bags[0]={size=16,free=8}
+bags[1]={size=8,free=8,family=32}
+bags[5]={size=20,free=20}
+bags[6]={size=24,free=24}
+scan();eq(rows.space.on,true); eq(rows.space.value,"8 / 8");eq(rows.space.ok,true)
+eq(db.targets.space,nil);eq(rows.space.hint,nil)
+bags[2]={size=1,free=0}
+scan();eq(rows.space.value,"8 / 9");eq(rows.space.ok,false)
+bags[2]={size=10,free=5}
+scan();eq(rows.space.value,"13 / 13");eq(rows.space.ok,true)
+db.targets.space=15;db=P.defaults(db);scan();eq(rows.space.value,"13 / 15")
+bags[2]=nil;scan();eq(rows.space.goal,15)
+db.enabled.space=false;db=P.defaults(db);scan();eq(rows.space.on,false);eq(model.missing,0)
+db.targets.space=nil;db.enabled.space=true;scan();eq(rows.space.goal,8)
+
 reset("MAGE",60)
 define(118,0,1,1,5); define(4604,0,5,1,20,1,true)
 bags[0]={size=7,{117,3},{117,4},{117,10},{159,1},{118,2},{4604,5},{8078,20}}
 bags[6]={size=1,{117,1}}
-local pantry=P.scan()
+local pantry=P.scan(false)
 eq(pantry.supplySlots,5,"food and drink stacks, not pieces, potions, reagents or bank")
 eq(pantry.items[117].supplySlots,3); eq(pantry.mergeableSlots,2)
-scan(); eq(rows.foodSlots.on,false); eq(rows.foodSlots.goal,4)
-db.enabled.foodSlots=true;scan();eq(rows.foodSlots.ok,false);eq(rows.foodSlots.value,"5 / 4")
+scan();eq(rows.foodSlots.on,true);eq(rows.foodSlots.goal,8);eq(rows.allConsumables.on,true)
+eq(rows.foodSlots.value,"7 / 8");eq(rows.foodSlots.ok,true)
+bags[0].size=8;bags[0][8]={118,1};scan();eq(rows.foodSlots.value,"8 / 8");eq(rows.foodSlots.ok,true)
+bags[0].size=9;bags[0][9]={117,2};scan();eq(rows.foodSlots.value,"9 / 8");eq(rows.foodSlots.ok,false)
+db.enabled.foodSlots=false;db=P.defaults(db);scan();eq(rows.foodSlots.on,false)
+db.enabled.foodSlots=true;bags[0].size=7;bags[0][8],bags[0][9]=nil,nil
+db.enabled.allConsumables=false;db.targets.foodSlots=4;db=P.defaults(db);scan();eq(rows.foodSlots.ok,false);eq(rows.foodSlots.value,"5 / 4")
 eq(rows.foodSlots.hint,"Merge stacks: save 2")
 db.targets.foodSlots=5;scan();eq(rows.foodSlots.ok,true)
 bags[0][1][2]=20;bags[0][2][2]=20
@@ -562,12 +678,15 @@ eq(rows.allConsumables.on,false)
 define(13511,0,3,1,20); define(6149,0,1,1,5); define(4306,7,5,1,20,1,true)
 bags[0]={size=7,{117,3},{117,4},{13511,1},{6149,2},{6149,2},{159,20},{4306,2}}
 scan();eq(rows.foodSlots.value,"3 / 4"); eq(rows.foodSlots.ok,true)
-eq(#search("food & drink slots")[1].rows,2,"slot limit and scope stay together")
+eq(#search("food & drink slots")[1].rows,3,"limit, scope and unit stay together")
 db.enabled.allConsumables=true;scan();eq(rows.foodSlots.value,"6 / 4")
 eq(rows.foodSlots.label,"Consumable slots"); eq(rows.foodSlots.ok,false)
 eq(rows.foodSlots.hint,"Merge stacks: save 2")
 eq(P.scan(true).mergeableSlots,2)
-db.enabled.allConsumables=false;scan();eq(rows.foodSlots.ok,true)
+db.enabled.countItems=true; scan(); eq(rows.foodSlots.value,"32 / 4")
+eq(rows.foodSlots.hint,"Items over limit: 28");eq(rows.foodSlots.tip:find("20× Item 159")~=nil,true)
+db.enabled.allConsumables=false;scan();eq(rows.foodSlots.value,"27 / 4")
+db.enabled.countItems=false;scan();eq(rows.foodSlots.ok,true)
 
 -- Occupied slots include locked stacks. Merge hints must not combine stacks
 -- with different binding rules, different items or a lock in progress.
@@ -586,7 +705,7 @@ end
 scan(); eq(rows.bank.value,"Types: 12")
 eq(rows.bank.hint,"1x Item 8001  + 11")
 eq(rows.bank.tip:match("1x Item 8010\n%+%d+$"),"1x Item 8010\n+2","sorted and capped tooltip")
-eq(#P.sections(model[1],false,true)[1].rows,1,"only failed checks")
+eq(#P.sections(model[1],false,true)[1].rows,2,"only bank and free space need attention")
 db.pack={8001,999}; bags[0][12]={999,5}; scan()
 eq(rows.junk.ok,true,"protect active pack items")
 eq(rows.p8001.ok,false);eq(rows.p999.ok,true)
@@ -611,6 +730,7 @@ db.targets.i17032=5; db.pack={17032}; db.targets.p17032=9
 scan();eq(rows.i17032,nil);eq(rows.p17032.goal,9)
 db.pack={};scan();eq(rows.i17032.goal,5)
 reset("WARRIOR",30)
+db.enabled.space=false -- isolate the Pack reminder in this two-slot bag
 db.pack={279950}; db.targets.p279950=2
 bags[0]={size=2,{279950,1},{279950,1}}
 eq(scan(),0); bags[0][2]=nil; eq(scan(),1)
@@ -619,6 +739,8 @@ unknown=279950; eq(scan(),1,"unknown cannot mean ready")
 
 -- Real event loop with a fake clock and a panel spy.
 local queue,clock,rest,combat,shown,pops={},0,false,false,false,0
+local dings=0
+P.playReminder=function() dings=dings+1 end
 local scans,displays,latest,departing,open=0,0
 local readBags=P.scan
 function P.scan(...)
@@ -659,6 +781,7 @@ P.panel=function(_,_,toggle)
         end}
 end
 reset("WARRIOR",1)
+db.enabled.space=false -- the following one-slot event fixtures test junk only
 SwicPreflightDB=db
 fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD"); flush()
 eq(pops,0,"outdoor login")
@@ -728,11 +851,23 @@ for _,event in ipairs({"UNIT_PET","PET_BAR_UPDATE","NEW_RECIPE_LEARNED","SKILL_L
     fire(event,"player"); flush(); eq(scans,baseline+1,event)
 end
 eq(P.defaults({enabled={confirmActions=true}}).enabled.confirmActions,true)
+local learn,memorized,previousDrawer,previousShown=P.learnSupplies,0,db.enabled.drawer,shown
+P.learnSupplies=function(m,owner,s)
+    eq(owner,db); eq(type(m[1]),"table");eq(type(s.pending),"table")
+    memorized=memorized+1
+end
+db.enabled.drawer=false; shown=false
+fire("MERCHANT_SHOW"); fire("MERCHANT_CLOSED"); flush()
+eq(memorized,1,"capture even a visit shorter than the refresh delay")
 fire("MERCHANT_SHOW"); flush()
+eq(memorized,3,"hidden checklist retries prices after opening")
 eq(P.merchantOpen,true); eq(P.bankOpen,false)
 local interaction=P.interaction
 fire("MERCHANT_UPDATE"); fire("PLAYER_MONEY"); flush()
+eq(memorized,4,"price change at the same merchant")
 fire("MERCHANT_CLOSED"); flush()
+eq(memorized,4)
+P.learnSupplies,db.enabled.drawer,shown=learn,previousDrawer,previousShown
 eq(P.interaction~=interaction,true);eq(P.merchantOpen,false)
 fire("BANKFRAME_OPENED"); flush(); eq(P.bankOpen,true);eq(P.merchantOpen,false)
 fire("BANKFRAME_CLOSED"); flush();eq(P.bankOpen,false)
@@ -747,7 +882,7 @@ reset("HUNTER",35)
 SwicPreflightDB=db
 shown=false
 fire("PLAYER_LOGIN")
-bags[0]={size=2,{1645,5}}
+bags[0]={size=2,free=1,{1645,5}}
 clock=clock+65
 crossing(false)
 eq(pops,5,"a dismissed pet must not pop the checklist")
@@ -772,6 +907,16 @@ flying=false; fire("BAG_UPDATE_DELAYED"); flush()
 eq(pops,7,"no stale in-flight reminder")
 crossing(true); crossing(false)
 eq(pops,8,"normal reminders resume after landing")
+eq(dings,pops,"one chime per automatic reminder and none on refresh")
+-- In floating-window mode the UI can stay hidden throughout the pet call.
+reset("HUNTER",35); db.enabled.drawer=false; SwicPreflightDB=db; shown=false
+bags[0]={size=16,free=14,{117,2},{1645,5}}
+pet=true;unknown=117;fire("PLAYER_LOGIN");fire("PLAYER_ENTERING_WORLD");fire("UNIT_PET","player");flush()
+unknown=nil;fire("GET_ITEM_INFO_RECEIVED",117);flush()
+pet=false;fire("UNIT_PET","player");flush()
+eq(db.lastPet.diet,"Meat","learn without opening the panel")
+SlashCmdList.SWICPREFLIGHT("");flush();eq(latest.missing,0,"manual reopen checks the saved diet")
+eq(dings,pops,"manual opening is quiet")
 local beforeTalent=scans
 for _,e in ipairs({"PLAYER_TALENT_UPDATE","TRAIT_CONFIG_UPDATED","TRAIT_CONFIG_LIST_UPDATED",
     "ACTIVE_TALENT_GROUP_CHANGED","ACTIVE_COMBAT_CONFIG_CHANGED"}) do fire(e) end

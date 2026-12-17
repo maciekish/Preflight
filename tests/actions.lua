@@ -22,6 +22,7 @@ function P.townAction(row) if row.key=="junk" then return "Sell junk" end end
 function P.runTownAction() return true end
 local offer
 function P.restock() return offer end
+function P.supplyEstimate(row) return row.key=="ammo" and 700 end
 function P.buySupply(_,_,original) assert(original==offer);orders=orders+1;return true end
 assert(loadfile("SwicPreflight/Actions.lua"))("SwicPreflight",P)
 local db={enabled={}}
@@ -77,6 +78,21 @@ assert(not P.priceText({action=a}))
 P.merchantOpen=false
 offer=nil
 assert(button(ammo).disabled and button(gear).disabled)
+local estimate=button(ammo)
+assert(P.priceText({action=estimate})=="≈ 700c" and not estimate.offer)
+assert(not P.execute(ammo,db,estimate))
+gear.damage="1:86:100"; gear.estimate=147
+a=button(gear)
+assert(a.disabled and not a.price and P.priceText({action=a})=="≈ 147c")
+assert(not P.execute(gear,db,a))
+P.merchantOpen=true
+P.learnRepair(gear,db)
+assert(db.repairQuote.price==130 and db.repairQuote.damage==gear.damage)
+price=88; P.learnRepair(gear,db)
+assert(db.repairQuote.price==88 and P.priceText({action=button(gear)})=="88c")
+P.merchantOpen=false
+P.learnRepair(gear,db)
+assert(db.repairQuote.price==88,"closing merchant does not erase the quote")
 junk.saleTotal=349; junk.actionItems="2x Old Boot"
 local preview=button(junk)
 assert(preview.tip:find("349c") and preview.tip:find("2x Old Boot"))

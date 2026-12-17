@@ -54,6 +54,7 @@ SlashCmdList={}
 local P=wow.loadAddon("SwicPreflight","SwicPreflight")
 local db=P.defaults({enabled={drawer=false}})
 SwicPreflightDB=db
+P.playReminder=function() end
 local item="Bring water"
 P.scan=function() scans=scans+1;return {pending=cold and {[1]=true} or {}} end
 P.checklist=function()

@@ -16,6 +16,9 @@ local class
 -- Exact Forever item records, with no assumed stock or simulated addons.
 C_Item = {
     GetItemInfo=function(id)
+        -- The Camp toggle reads the name even on non-owners. No fixture
+        -- owns this item, so it has no inventory or task-icon record.
+        if id==211527 then return "Cozy Sleeping Bag" end
         local item=assert(previewItems[id],"Missing preview item "..id)
         return item.name,nil,1,nil,nil,nil,nil,item.stackSize,nil,item.fileDataID,
             item.sellPrice,item.classID,item.subclassID,item.bindType
@@ -37,7 +40,7 @@ local function inventory(theme, db)
     class = levels[theme] and theme or "HUNTER"
     local _, water = P.waterTarget(levels[class])
     local bags = {
-        class=class, level=levels[class], condition=92, free=9, skills={[186]=60,[202]=90},
+        class=class, level=levels[class], condition=92, free=19, generalSlots=36, skills={[186]=60,[202]=90},
         water=water, drinks=2,
         worn={}, pending={}, items={
             [2589]={name="Linen Cloth", count=12, reagent=true},
@@ -50,6 +53,8 @@ local function inventory(theme, db)
     -- Opt into optional supplies exactly as a player would. Leave class
     -- eligibility, quantities, labels, hints and sorting to the checklist.
     local enabled = db.enabled
+    -- Reproduce the original listing character's selected checks and count.
+    enabled.space, enabled.foodSlots = false, false
     if class=="HUNTER" then
         bags.diet, bags.ammo, bags.slots, bags.ammoStack, bags.rounds = "Meat",3,14,200,1876
         bags.items[2512] = {name="Rough Arrow", count=178, wrongAmmo=true}

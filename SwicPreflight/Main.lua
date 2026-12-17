@@ -4,7 +4,7 @@ local events = CreateFrame("Frame")
 local panel, db, resting, pending, scheduled, waiting
 local lastWarning, warnedAt, approachWarning
 local nearby, talking, movement
-local inWorld = false
+local inWorld, hunter = false, false
 local startMoving, stopMoving
 local talentEvents = {
     PLAYER_TALENT_UPDATE=true, ACTIVE_TALENT_GROUP_CHANGED=true, ACTIVE_COMBAT_CONFIG_CHANGED=true,
@@ -12,9 +12,14 @@ local talentEvents = {
 }
 
 local function read()
-    local state = P.scan(db.enabled.allConsumables)
+    local state = P.scan(db.enabled.allConsumables,nil,db)
     waiting = state.pending
-    return P.checklist(state, db)
+    local model=P.checklist(state, db)
+    if P.merchantOpen then
+        P.learnRepair(state,db)
+        P.learnSupplies(model,db,state)
+    end
+    return model
 end
 
 local function shouldRemind(model)
@@ -65,18 +70,22 @@ local function refresh(key)
     if not inWorld or not panel or InCombatLockdown() then return end
     if pending and not stillRelevant() then pending = nil end
     local visible = tracking()
-    if not visible and not pending then return end
+    if not visible and not pending and not P.merchantOpen then
+        if hunter and UnitExists("pet") then waiting = P.scan(db.enabled.allConsumables,nil,db).pending end
+        return
+    end
     -- The bar and any reminder share one scan. Only an explicit tab opens it.
     local model = read()
     if shouldRemind(model) then
         panel:Display(model, 1, true)
+        P.playReminder(db)
     elseif visible then
         panel:Display(model)
     end
 end
 
 local function schedule()
-    if scheduled or not inWorld or not (pending or tracking()) then return end
+    if scheduled or not inWorld or not (pending or P.merchantOpen or tracking() or (hunter and UnitExists("pet"))) then return end
     scheduled = true
     C_Timer.After(.25, function()
         scheduled = false
@@ -182,6 +191,7 @@ events:SetScript("OnEvent", function(_, event, arg)
     if event == "PLAYER_LOGIN" then
         SwicPreflightDB = P.defaults(SwicPreflightDB or {})
         db = SwicPreflightDB
+        hunter = select(2,UnitClass("player"))=="HUNTER"
         P.setLanguage(db.language)
         panel = P.panel(db, refresh, open)
     elseif event == "PLAYER_LEAVING_WORLD" then
@@ -236,6 +246,9 @@ events:SetScript("OnEvent", function(_, event, arg)
         P.interaction = {}
         P.merchantOpen = event == "MERCHANT_SHOW"
         P.bankOpen = event == "BANKFRAME_OPENED"
+        -- A quick close or another addon's auto-repair can beat the
+        -- coalesced refresh. Sample now and retry when stock is populated.
+        if P.merchantOpen and inWorld and not InCombatLockdown() then read() end
         schedule()
     elseif event == "MERCHANT_UPDATE" or event == "PLAYER_MONEY" then
         if P.merchantOpen then schedule() end

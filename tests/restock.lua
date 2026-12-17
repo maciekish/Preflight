@@ -187,6 +187,7 @@ state={ammo=3,level=35,slots=14,ammoStack=200,rounds=2800,
     pending={},items={[17031]={count=1}},water=1708,drinks=5}
 local shot={key="ammo",section="Supplies",on=true,restockState=state}
 local drink={key="water",section="Supplies",on=true,goal=5,restockState=state}
+assert(not P.restock({key="water",on=true,mage=true,goal=5,restockState=state},db))
 local rune={key="i17031",section="Class",id=17031,on=true,goal=3,restockState=state}
 local pack={key="p17032",section="Pack",id=17032,on=true,goal=2,restockState=state}
 local model={{shot,drink,rune,pack,{label="Checking inventory"}}}

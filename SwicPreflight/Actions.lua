@@ -44,15 +44,15 @@ end
 
 -- A remembered quote is for display only, keyed to every damaged copy.
 function P.learnRepair(state,db)
-    if not state.damage or (state.pending and next(state.pending)) then return end
+    if not state.damage or (state.damagePoints or 0)<=0 or (state.pending and next(state.pending)) then return end
     local price=repairPrice()
-    if price then db.repairQuote={damage=state.damage,price=price} end
+    if price then db.repairQuote={damage=state.damage,price=price,points=state.damagePoints} end
 end
 
 -- Keep the exact quote behind the visible button. Never turn an old
 -- waypoint click into a purchase just because a merchant opened.
 function P.action(row, db)
-    if not row.on then return end
+    if not row.on or row.mage then return end
     if row.key=="junk" or row.key=="bank" then
         local sell = row.key=="junk"
         local title = L(sell and "Sell junk" or "Stash reagents")
@@ -69,7 +69,7 @@ function P.action(row, db)
             or GetTime() >= pendingRepair.expires) then pendingRepair=nil end
         local tip=L("Repair all")
         if price and not pendingRepair then tip=tip.."  "..C_CurrencyInfo.GetCoinTextureString(price) end
-        local estimate=not price and not pendingRepair and not row.ok and row.estimate or nil
+        local estimate=not price and not pendingRepair and row.estimate or nil
         if estimate then tip=tip.."  ≈ "..C_CurrencyInfo.GetCoinTextureString(estimate) end
         return {icon="repair",price=price,estimate=estimate,pending=pendingRepair ~= nil,disabled=pendingRepair~=nil or row.ok or not price or GetMoney()<price,tip=tip}
     end

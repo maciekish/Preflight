@@ -1160,6 +1160,8 @@ local function shopping(drawer)
         return true
     end}
     setup(drawer)
+    assert(not row("water").waypoint:IsVisible() and not row("water").action:IsVisible())
+    bags.class="PRIEST"; refresh()
     local water=row("water")
     assert(water.info:IsVisible() and water.info.tip:find("innkeeper"))
     assert(water.waypoint:IsVisible() and water.waypoint:GetRight()<=water.info:GetLeft())
@@ -1168,6 +1170,7 @@ local function shopping(drawer)
     water.action:Click();assert(not marked)
     water.waypoint:Click()
     assert(marked=="Merchant 8766" and row("water")==water)
+    bags.class="MAGE"; refresh()
     row("i17031").waypoint:Click()
     assert(marked=="Merchant 17031")
     bags.ammo,bags.slots,bags.ammoStack,bags.rounds=2,14,200,650
@@ -1210,6 +1213,63 @@ local function merchant(drawer)
     P.action,P.execute,P.interaction=original,execute,nil
 end
 
+local function conjuring(drawer)
+    setup(drawer)
+    local create,driver,book,spells,lock=CreateFrame,RegisterStateDriver,C_SpellBook,C_Spell,InCombatLockdown
+    local proxy,combat,known=nil,false,true
+    InCombatLockdown=function() return combat end
+    C_SpellBook={IsSpellKnown=function(id) return known and (id==10138 or id==10144) end}
+    C_Spell={GetSpellTexture=function(id) return id==10138 and 132796 or 133964 end}
+    CreateFrame=function(kind,name,parent,template)
+        local b=create(kind,name,parent,template)
+        if template=="SecureActionButtonTemplate,SecureHandlerStateTemplate" then
+            assert(not combat and parent==UIParent and not proxy)
+            proxy=b
+            b.attrs={}
+            function b:SetAttribute(key,value) assert(not combat);self.attrs[key]=value end
+        end
+        return b
+    end
+    RegisterStateDriver=function(b,state,condition)
+        assert(b==proxy and state=="combat" and condition=="[combat] fight; rest")
+        assert(b.attrs["_onstate-combat"]:find("self:Hide()",1,true))
+    end
+    bags.mageFood={id=8075,spell=10144,tier=35}
+    bags.mageWater={id=8077,spell=10138,tier=35}
+    bags.meals=0
+    refresh(); step(.5)
+    local water,meal=row("water"),row("mageFood")
+    for _,r in ipairs({water,meal}) do
+        assert(not r.info:IsVisible() and not r.waypoint:IsVisible() and not r.data.action)
+        assert(r.action:IsVisible() and r.action.tip=="Click to conjure" and r.action.actionTexture:IsVisible())
+        function r.action:GetFrameStrata() return "MEDIUM" end
+    end
+    local b=water.action
+    local top=panel.viewport.GetTop
+    panel.viewport.GetTop=function() return b:GetTop()-1 end
+    b:Fire("OnEnter");assert(not proxy,"clipped control must not arm")
+    panel.viewport.GetTop=top
+    known=false; b:Fire("OnEnter"); assert(not proxy)
+    known=true; combat=true; b:Fire("OnEnter"); assert(not proxy)
+    combat=false; b:Fire("OnEnter")
+    assert(proxy and proxy:IsShown() and proxy.attrs.type1=="spell" and proxy.attrs.spell1==10138)
+    assert(not proxy:GetScript("OnClick"),"casts belong to the secure template, not Lua")
+    proxy:Fire("OnEnter");assert(GameTooltip:GetOwner()==proxy)
+    proxy:Fire("OnUpdate",.01);assert(proxy:IsShown())
+    proxy:Fire("OnLeave");assert(not proxy:IsShown() and not GameTooltip:IsShown())
+    meal.action:Fire("OnEnter");assert(proxy:IsShown() and proxy.attrs.spell1==10144)
+    meal.action:Hide();assert(not proxy:IsShown())
+    b:Fire("OnEnter"); assert(proxy:IsShown())
+    combat=true;proxy:Fire("OnUpdate",.01);proxy:Hide();combat=false
+    b:Fire("OnEnter"); assert(proxy:IsShown())
+    bags.drinks=5; refresh();step(.4)
+    proxy:Fire("OnUpdate",.01); assert(not proxy:IsShown(),"completed row must disarm")
+    if not drawer then assert(row("water").action.disabled and row("water").action.tip=="Target reached") end
+    CreateFrame,RegisterStateDriver,C_SpellBook,C_Spell,InCombatLockdown=create,driver,book,spells,lock
+end
+
+conjuring(false)
+conjuring(true)
 minimap(true)
 minimap(false)
 packList()

@@ -60,6 +60,7 @@ end
 local function damage(s,id,slot,now,max,bag)
     if not s.wear or not now or not max or now>=max then return end
     s.wear[#s.wear+1] = id..":"..now..":"..max
+    s.damagePoints = s.damagePoints + (max-now)
     if not s.estimate then return end
     local tip
     if bag then
@@ -111,7 +112,7 @@ local function readItem(s, id, allConsumables)
         return
     end
     local usable = required <= s.level
-    local drink = P.drinkTier(id,class)
+    local drink,meal = P.provisionTiers(id,class)
     local possible = not drink and quality>0 and
         (class==0 and sub==5 or class==7 and sub==8 or otherMeals[id])
     if s.livePet and quality>0 and class~=12 then
@@ -129,6 +130,7 @@ local function readItem(s, id, allConsumables)
         -- Type and level are separate: a high-level arrow is still an arrow.
         wrongAmmo=s.ammo and class == 6 and (sub == 2 or sub == 3) and sub ~= s.ammo,
         water=usable and (drink or 0) >= s.tier,
+        meal=usable and s.mageFood and (meal or 0) >= s.mageFood.tier,
         supplySlots=((allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))) and 0 or nil,
         uncertainFood=s.petFoods and possible and s.petFoods[id]==nil,
         edible=s.petFoods and quality>0 and class~=12 and s.petFoods[id],
@@ -231,8 +233,10 @@ function P.scan(allConsumables, townSlots, db)
     }
     if class == "HUNTER" then pet(s,db) end
     s.tier, s.water = P.waterTarget(s.level)
+    if class=="MAGE" then P.mageSupplies(s) end
     if not townSlots and (not db or db.enabled.repair~=false) then
         s.wear={}
+        s.damagePoints=0
         s.estimate=C_TooltipInfo and C_Container.GetContainerItemDurability and 0 or nil
     end
     equipped(s)
@@ -286,6 +290,7 @@ function P.scan(allConsumables, townSlots, db)
                         end
                         if item.supplySlots then countSupplySlot(s, item, info) end
                         if item.water then s.drinks = s.drinks + n end
+                        if item.meal then s.meals = s.meals + n end
                         if item.ammo then
                             s.rounds = s.rounds + n
                             -- Keep capacity independent of bag order, including mixed grades.

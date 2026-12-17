@@ -50,7 +50,7 @@ local function destination(row)
 end
 
 function P.shoppingTips(row)
-    if row.ok or not row.on then return end
+    if row.ok or not row.on or row.mage then return end
     local vendor, id, auction = destination(row)
     local hint = id and P.vendorHint(id)
     local info = hint and L(hint) or row.vendorHint

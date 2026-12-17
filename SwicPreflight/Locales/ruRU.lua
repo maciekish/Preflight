@@ -1,5 +1,10 @@
 local _, P = ...
 P.translations.ruRU = {
+    ["Conjure Water"] = "Сотворение воды",
+    ["Conjure Food"] = "Сотворение пищи",
+    ["Learn Conjure Water"] = "Изучите «Сотворение воды»",
+    ["Conjure %d × %s"] = "Сотворить %d × %s",
+    ["Click to conjure"] = "Нажмите, чтобы сотворить",
     ["Task icons"] = "Значки задач",
     ["Show game icons with a green check when complete. Turn off for simple marks."] = "Показывать игровые значки с зелёной галочкой для выполненных задач. Отключите, чтобы вернуть простые отметки.",
     ["Talent build"] = "Набор талантов",

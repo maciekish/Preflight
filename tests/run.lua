@@ -233,8 +233,14 @@ do
     fail=false; unavailable=true; update();eq(rows.water.on,true,"uncached configuration")
     unavailable=false; hidden=false
     reset("MAGE",60); update();eq(rows.water.on,true,"middle tree is not always Feral")
+    recipes[587]=true; scan()
+    eq(rows.mageFood.preference,"spec:1:mageFood")
+    db.enabled[rows.mageFood.preference]=false; db.targets[rows.mageFood.preference]=9
+    scan(); eq(rows.mageFood.on,false); eq(rows.mageFood.goal,9)
     db.enabled[rows.i17032.preference]=false; scan();eq(rows.i17032.on,false)
     active=2; update();eq(rows.i17032.on,true,"portal setting scoped to first build only")
+    eq(rows.mageFood.on,true); eq(rows.mageFood.goal,5)
+    recipes[587]=nil
     reset("HUNTER",60);update();assert(rows.food.preference)
     reset("ROGUE",60);update();eq(rows.water,nil)
     C_Traits,C_ClassTalents,C_SpecializationInfo,GetNumSpecGroups=nil,nil,nil,nil
@@ -307,6 +313,58 @@ end
 for _,case in ipairs({{1,159},{5,1179},{15,1205},{25,1708},{35,1645},{45,8766},{60,8766}}) do
     local tier,water=P.waterTarget(case[1])
     eq(tier,math.min(45,case[1])); eq(water,case[2])
+end
+
+-- Mage supplies use learned spells, not the innkeeper's tier. Both
+-- ordinary and conjured supplies count, but only if they are usable.
+do
+    reset("MAGE",3); scan()
+    eq(rows.water.mage,true); eq(rows.water.vendorItems,nil); eq(rows.water.conjure,nil)
+    eq(rows.water.hint,"Pack 5 more")
+    level=60; scan()
+    eq(rows.water.hint,"Learn Conjure Water"); eq(rows.mageFood,nil)
+    local ranks={
+        {4,5504,5350,6,587,5349,1}, {10,5505,2288,12,597,1113,5},
+        {20,5506,2136,22,990,1114,15}, {30,6127,3772,32,6129,1487,25},
+        {40,10138,8077,42,10144,8075,35}, {50,10139,8078,52,10145,8076,45},
+        {60,10140,8079,60,28612,22895,55},
+    }
+    for i,rank in ipairs(ranks) do
+        local l,water,drink,m,food,meal,tier=unpack(rank)
+        define(drink,0,5,tier,20); define(meal,0,5,tier,20)
+        recipes[water],recipes[food]=true,true
+        level=l-1;scan();eq(rows.water.conjure,i>1 and ranks[i-1][2] or nil)
+        level=m-1;scan();eq(rows.mageFood and rows.mageFood.conjure,i>1 and ranks[i-1][5] or nil)
+        level=m;bags[0]={size=3,{drink,3},{meal,2},{meal,2}};bags[6]={size=2,{drink,20},{meal,20}}
+        scan()
+        eq(rows.water.conjure,water); eq(rows.mageFood.conjure,food)
+        eq(rows.water.iconItem,drink); eq(rows.mageFood.iconItem,meal)
+        eq(rows.water.hint,"Conjure 2 × Item "..drink); eq(rows.mageFood.hint,"Conjure 1 × Item "..meal)
+        eq(rows.water.vendorItems,nil); eq(rows.mageFood.vendorItems,nil)
+        eq(P.shoppingTips(rows.water),nil); eq(P.shoppingTips(rows.mageFood),nil)
+        bags[0][1][2]=5; bags[0][2][2]=3; scan()
+        eq(rows.water.ok,true); eq(rows.mageFood.ok,true)
+    end
+    recipes[468766]=true; bags[0][1]={231778,5}; scan()
+    eq(rows.water.conjure,468766); eq(rows.water.ok,true)
+    recipes={ [5505]=true,[597]=true }
+    level=15; bags[0]={size=8,{5350,10},{5349,10},{2288,2},{1113,1},{2136,3},{1114,4},{8078,20},{8076,20}}
+    scan();eq(rows.water.value,"5 / 5");eq(rows.mageFood.value,"5 / 5")
+    define(4541,0,5,5,20)
+    bags[0][5],bags[0][6]={1179,3},{4541,4}
+    local savedSpell=C_Item.GetItemSpell
+    C_Item.GetItemSpell=function(id) if id==4541 then return "Food",434 end end
+    unknown=4541; scan(); eq(model.loading,true);eq(rows.mageFood.ok,false)
+    unknown=nil; scan(); eq(model.loading,false)
+    eq(rows.water.ok,true);eq(rows.mageFood.ok,true,"matching ordinary food effect")
+    C_Item.GetItemSpell=savedSpell
+    db.enabled.mageFood=false;db.targets.water=8; db=P.defaults(db);scan()
+    eq(rows.mageFood.on,false);eq(rows.water.hint,"Conjure 3 × Item 2288")
+    level=22; recipes[990]=true; scan()
+    eq(rows.mageFood.on,false,"training does not re-enable a dismissed check")
+    eq(rows.mageFood.conjure,990)
+    class="PRIEST";scan();eq(rows.mageFood,nil);eq(rows.water.vendorItems[1],1205)
+    recipes={}
 end
 
 reset("WARRIOR",35)
@@ -605,12 +663,29 @@ do
     scan(); eq(rows.repair.estimate,10128,"damaged equipped and bagged copies")
     eq(queries,2)
     local damage=rows.repair.restockState.damage
+    eq(rows.repair.restockState.damagePoints,94,"all damaged copies, including broken bag gear")
     db.repairQuote={damage=damage,price=9000}
+    P.defaults(db)
+    eq(db.repairQuote.points,94,"upgrade a saved beta 6 quote")
     scan(); eq(rows.repair.estimate,9000,"use saved price for identical damage")
     condition=85; scan(); eq(rows.repair.estimate,10128,"wear invalidates quote")
     condition=86; gear[1]=123; scan(); eq(rows.repair.estimate,10128,"changed gear invalidates quote")
-    carried=nil; scan(); eq(rows.repair.estimate,nil,"no partial estimate")
-    carried=105;worn=0; scan(); eq(rows.repair.estimate,nil,"missing equipped price")
+    condition=85; carried=nil; scan()
+    eq(rows.repair.estimate,9096,"price all 95 points, not just the available tooltip or last quote")
+    carried=105; worn=0; scan()
+    eq(rows.repair.estimate,9096,"continue counting bag wear after a missing equipped price")
+    unknown=19970; scan(); eq(rows.repair.estimate,9096,"damage is independent of item names"); unknown=nil
+    local tips=C_TooltipInfo
+    C_TooltipInfo=nil; bags[0][1]=nil; scan()
+    eq(rows.repair.estimate,1436,"recalculate when damaged spare gear leaves bags")
+    db.repairQuote={price=1,points=94}; condition=99; scan()
+    eq(rows.repair.estimate,1,"round a positive estimate up to at least a copper")
+    condition=100; scan(); eq(rows.repair.estimate,nil,"nothing to repair")
+    condition=85; db.repairQuote.points=0; scan(); eq(rows.repair.estimate,nil,"zero denominator")
+    db.repairQuote={price=0,points=14}; scan(); eq(rows.repair.estimate,nil,"zero quote")
+    db.repairQuote=nil; bags[0][1]={19970,1}; C_TooltipInfo=tips
+    scan(); eq(rows.repair.estimate,nil,"missing equipped price without a quote")
+    worn=10023; carried=nil; scan(); eq(rows.repair.estimate,nil,"no partial estimate")
     db.enabled.repair=false; queries=0; scan(); eq(queries,0)
     C_TooltipInfo=oldTip; C_Container.GetContainerItemDurability=nil
 end

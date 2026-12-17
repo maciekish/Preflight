@@ -33,6 +33,8 @@ local function button(row)
     return a
 end
 assert(not button({on=false}))
+assert(not button({on=true, key="water", mage=true,conjure=10138}))
+assert(not button({on=true, key="water", mage=true,ok=true}))
 local a=button(gear)
 assert(a.icon=="repair" and a.tip:find("123c"))
 assert(P.priceText({action=a})=="123c")
@@ -81,18 +83,27 @@ assert(button(ammo).disabled and button(gear).disabled)
 local estimate=button(ammo)
 assert(P.priceText({action=estimate})=="≈ 700c" and not estimate.offer)
 assert(not P.execute(ammo,db,estimate))
-gear.damage="1:86:100"; gear.estimate=147
+gear.damage="1:86:100"; gear.damagePoints=14; gear.estimate=147
 a=button(gear)
 assert(a.disabled and not a.price and P.priceText({action=a})=="≈ 147c")
 assert(not P.execute(gear,db,a))
 P.merchantOpen=true
 P.learnRepair(gear,db)
-assert(db.repairQuote.price==130 and db.repairQuote.damage==gear.damage)
+assert(db.repairQuote.price==130 and db.repairQuote.damage==gear.damage and db.repairQuote.points==14)
 price=88; P.learnRepair(gear,db)
 assert(db.repairQuote.price==88 and P.priceText({action=button(gear)})=="88c")
+local saved=db.repairQuote
+price=0; P.learnRepair(gear,db)
+price=55; P.learnRepair({damage=gear.damage,damagePoints=0},db)
+P.learnRepair({damage=gear.damage},db)
+P.learnRepair({damage=gear.damage,damagePoints=14,pending={[123]=true}},db)
+assert(db.repairQuote==saved,"an empty or incomplete sample must not replace a usable quote")
 P.merchantOpen=false
 P.learnRepair(gear,db)
 assert(db.repairQuote.price==88,"closing merchant does not erase the quote")
+gear.ok=true; a=button(gear)
+assert(a.disabled and P.priceText({action=a})=="≈ 147c" and not P.execute(gear,db,a))
+assert(repairs==1,"a displayed estimate must never dispatch a repair")
 junk.saleTotal=349; junk.actionItems="2x Old Boot"
 local preview=button(junk)
 assert(preview.tip:find("349c") and preview.tip:find("2x Old Boot"))

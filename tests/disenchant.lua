@@ -18,7 +18,7 @@ function GetProfessionInfo() return "Enchanting",nil,skill,nil,nil,nil,2940 end
 function GetInventoryItemID(_,i) if i==2 then return 111 end end
 function GetInventoryItemDurability() end
 C_PaperDollInfo={GetInventorySlotInfo=function() return 18 end}
-C_SpellBook={IsSpellKnown=function(spell) assert(spell==13262); return known end}
+C_SpellBook={IsSpellKnown=function(spell) return spell==13262 and known end}
 C_TradeSkillUI={GetProfessionInfoBySkillLineID=function() end}
 C_EquipmentSet={
     CanUseEquipmentSets=function() return true end,

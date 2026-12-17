@@ -26,7 +26,10 @@ C_Item = {
     GetItemIconByID=function(id) return previewItems[id].fileDataID end,
     GetItemUniquenessByID=function(id) return previewItems[id].maxCount==1 end,
 }
-C_SpellBook = {IsSpellKnown=function() return false end}
+-- These two Forever spell icons share their FileDataIDs with the items.
+local mageSpells = {[10138]=8077, [10144]=8075}
+C_SpellBook = {IsSpellKnown=function(id) return class=="MAGE" and mageSpells[id]~=nil end}
+C_Spell = {GetSpellTexture=function(id) return previewItems[assert(mageSpells[id])].fileDataID end}
 function UnitClass() return class,class end
 function UnitFactionGroup() return "Alliance" end
 
@@ -59,6 +62,9 @@ local function inventory(theme, db)
         bags.diet, bags.ammo, bags.slots, bags.ammoStack, bags.rounds = "Meat",3,14,200,1876
         bags.items[2512] = {name="Rough Arrow", count=178, wrongAmmo=true}
         bags.items[3770] = {name="Mutton Chop", count=theme=="HUNTER" and 1 or 4, edible=true}
+    elseif class=="MAGE" then
+        P.mageSupplies(bags)
+        bags.items[bags.water] = {name=P.itemName(bags.water),count=bags.drinks,water=true}
     elseif class=="WARRIOR" then
         bags.skills[129] = 100
         enabled.i5633, enabled.i6450, enabled.i1710 = true,true,true

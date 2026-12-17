@@ -78,11 +78,53 @@ for _, d in ipairs(drinks) do
     for i=4,#d do waterIDs[d[i]] = d[1] end
 end
 
-function P.drinkTier(id, class)
+-- Forever spell ranks unlock later than the corresponding innkeeper
+-- tiers. Check highest first, including book-taught spells only if known.
+local mageWater = {
+    {level=60, spell=468766, id=231778, tier=55},
+    {level=60, spell=10140, id=8079, tier=55},
+    {level=50, spell=10139, id=8078, tier=45},
+    {level=40, spell=10138, id=8077, tier=35},
+    {level=30, spell=6127, id=3772, tier=25},
+    {level=20, spell=5506, id=2136, tier=15},
+    {level=10, spell=5505, id=2288, tier=5},
+    {level=4, spell=5504, id=5350, tier=1},
+}
+local mageFood = {
+    {level=60, spell=28612, id=22895, tier=55, effect=29073},
+    {level=52, spell=10145, id=8076, tier=45, effect=1131},
+    {level=42, spell=10144, id=8075, tier=35, effect=1129},
+    {level=32, spell=6129, id=1487, tier=25, effect=1127},
+    {level=22, spell=990, id=1114, tier=15, effect=435},
+    {level=12, spell=597, id=1113, tier=5, effect=434},
+    {level=6, spell=587, id=5349, tier=1, effect=433},
+}
+local meals,mealSpells = {},{}
+for _,rank in ipairs(mageFood) do
+    meals[rank.id],mealSpells[rank.effect] = rank.tier,rank.tier
+end
+waterIDs[231778],waterSpells[468767] = 55,55
+
+local function learned(level,ranks)
+    for _,rank in ipairs(ranks) do
+        if level>=rank.level and C_SpellBook.IsSpellKnown(rank.spell) then return rank end
+    end
+end
+
+function P.mageSupplies(s)
+    if not C_SpellBook or not C_SpellBook.IsSpellKnown then return end
+    s.mageWater = learned(s.level,mageWater)
+    s.mageFood = learned(s.level,mageFood)
+    if s.mageWater then s.tier,s.water = s.mageWater.tier,s.mageWater.id end
+    s.meals = 0
+end
+
+function P.provisionTiers(id, class)
     if waterIDs[id] then return waterIDs[id] end
+    if meals[id] then return nil,meals[id] end
     if class == 0 then
         local _, spell = C_Item.GetItemSpell(id)
-        return waterSpells[spell]
+        return waterSpells[spell],mealSpells[spell]
     end
 end
 

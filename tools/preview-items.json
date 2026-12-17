@@ -25,6 +25,8 @@
     "6450": {"name": "Silk Bandage", "fileDataID": 133671, "stackSize": 20, "sellPrice": 200, "classID": 0, "subclassID": 7, "bindType": 0, "maxCount": 0, "icon": "inv_misc_bandage_01"},
     "6948": {"name": "Hearthstone", "fileDataID": 134414, "stackSize": 1, "sellPrice": 0, "classID": 15, "subclassID": 0, "bindType": 1, "maxCount": 1, "icon": "inv_misc_rune_01"},
     "6949": {"name": "Instant Poison II", "fileDataID": 132273, "stackSize": 20, "sellPrice": 0, "classID": 0, "subclassID": 8, "bindType": 1, "maxCount": 0, "icon": "ability_poisons"},
+    "8075": {"name": "Conjured Sourdough", "fileDataID": 133964, "stackSize": 20, "sellPrice": 0, "classID": 0, "subclassID": 5, "bindType": 0, "maxCount": 0, "icon": "inv_misc_food_11"},
+    "8077": {"name": "Conjured Mineral Water", "fileDataID": 132796, "stackSize": 20, "sellPrice": 0, "classID": 0, "subclassID": 5, "bindType": 0, "maxCount": 0, "icon": "inv_drink_09"},
     "8766": {"name": "Morning Glory Dew", "fileDataID": 134712, "stackSize": 20, "sellPrice": 200, "classID": 0, "subclassID": 5, "bindType": 0, "maxCount": 0, "icon": "inv_potion_01"},
     "13446": {"name": "Major Healing Potion", "fileDataID": 134834, "stackSize": 5, "sellPrice": 1000, "classID": 0, "subclassID": 1, "bindType": 0, "maxCount": 0, "icon": "inv_potion_54"},
     "16583": {"name": "Demonic Figurine", "fileDataID": 134337, "stackSize": 5, "sellPrice": 2500, "classID": 15, "subclassID": 1, "bindType": 0, "maxCount": 0, "icon": "inv_misc_orb_05"},
@@ -43,7 +45,7 @@
     "279960": {"name": "Lodestone", "fileDataID": 134419, "stackSize": 20, "sellPrice": 0, "classID": 0, "subclassID": 8, "bindType": 0, "maxCount": 0, "icon": "inv_misc_rune_06"},
     "279968": {"name": "First Aid Kit", "fileDataID": 133681, "stackSize": 20, "sellPrice": 0, "classID": 0, "subclassID": 8, "bindType": 0, "maxCount": 0, "icon": "inv_misc_bandage_11"}
   },
-  "referenceSHA256": "02528c9d0ac0fcc49f5daf645b38b94cae278eeaf66146073751932701851943",
+  "referenceSHA256": "ca0f140e6d6f26e3598023d001f748d1bff43fd77415a6aebb745f66202f52e4",
   "reference": [
     "inv_ammo_arrow_02",
     "inv_ammo_bullet_02",
@@ -75,7 +77,9 @@
     "inv_potion_64",
     "inv_stone_05",
     "inv_stone_weightstone_05",
-    "trade_blacksmithing"
+    "trade_blacksmithing",
+    "inv_misc_food_11",
+    "inv_drink_09"
   ],
   "sha256": {
       "ability_hunter_beastcall": "4383a2ade3a4f176263b4defa246b91b926bf6c9787b10024770d092cd31a269",
@@ -85,6 +89,7 @@
       "inv_box_01": "4edac1e852147f9296c6259557d3de132745ab12a7bb774f8743538d0ec147c8",
       "inv_drink_02": "0d5e2b078458e13a3fefa6eb807e0604f49653f5e297c1f79464a4b55a55e29c",
       "inv_drink_07": "2e371946c4bc0263b802d41a19779f11ec390ed6498884b1a4834bf8b313544d",
+      "inv_drink_09": "a12e7fc40258288786ddc50fecc28f6a1a99a9d2bee58488e7a24270ab0a037e",
       "inv_drink_12": "d5db549aaa74bb90d7f71aef5fd9a00c962b9269c05545984e045dc4f19a1510",
       "inv_feather_04": "6305cd0f7284dbf938a371cf5fb728d17f1307fa02ca1a2d1ffc1c84481876a6",
       "inv_hammer_20": "8690d5d8e42abbe5c3e18129cc771bf4c9166bc764fe1ee21c42f7ce1afbc73a",
@@ -100,6 +105,7 @@
       "inv_misc_enggizmos_13": "570ec61ef0bc70d26170fdd7bb0afa799adee5633045af9cf29ab3999de8c925",
       "inv_misc_enggizmos_15": "dcd8b22104a84b71b3abc9d83af2838cd47ca03ebab9ae24cd7034b84f8edc9e",
       "inv_misc_food_02": "254dc1c88f7fb56c1fa3a6e74274845c68a8eeb854ad88b3b23bc99192cd1ee3",
+      "inv_misc_food_11": "e96e3b7c1134e908cd640d5fcb30fbe2e30a902f976fc28ee4060792992a4c89",
       "inv_misc_food_14": "bf385b6da000e8a72a70997f407ad8359777c16ca9ddf0b0fe88a50cd64f90d1",
       "inv_misc_food_15": "9c573a0f8fcf7207a54ef447ee0e4a901d02c4726ff88bce32d2d5811a894fb0",
       "inv_misc_gear_03": "27dcea5411c5d96da3f205cc9c3895b3d2f80cac175c9aedd8e4d70fe732c79d",

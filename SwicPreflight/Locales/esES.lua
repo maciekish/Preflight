@@ -1,5 +1,10 @@
 local _, P = ...
 P.translations.esES = {
+    ["Conjure Water"] = "Conjurar agua",
+    ["Conjure Food"] = "Conjurar comida",
+    ["Learn Conjure Water"] = "Aprende Conjurar agua",
+    ["Conjure %d × %s"] = "Conjura %d × %s",
+    ["Click to conjure"] = "Haz clic para conjurar",
     ["Task icons"] = "Iconos de tareas",
     ["Show game icons with a green check when complete. Turn off for simple marks."] = "Muestra iconos del juego con una marca verde al completar cada tarea. Desactívalo para usar símbolos sencillos.",
     ["Talent build"] = "Configuración de talentos",

@@ -3,7 +3,7 @@ local session, pending = nil, {}
 local supplyClasses = {[0]=true,[5]=true,[6]=true,[7]=true,[15]=true}
 
 local function supply(row, db)
-    return row and row.on and db.enabled[row.preference or row.key] ~= false
+    return row and row.on and not row.mage and db.enabled[row.preference or row.key] ~= false
         and (row.key == "ammo" or row.key == "water"
             or (row.id and row.goal and (row.section == "Class" or row.section == "Pack")))
 end

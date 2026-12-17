@@ -12,6 +12,14 @@ function P.defaults(db)
     db.pack = db.pack or {}
     db.collapsed = db.collapsed or {}
     db.checklistCollapsed = db.checklistCollapsed or {}
+    -- Beta 6 recorded each damaged copy as itemID:current:maximum.
+    local quote=db.repairQuote
+    if quote and not quote.points and quote.damage then
+        quote.points=0
+        for now,max in quote.damage:gmatch("%d+:(%d+):(%d+)") do
+            quote.points=quote.points+(tonumber(max)-tonumber(now))
+        end
+    end
     if db.enabled.camping == nil and (db.enabled.i4470 or db.enabled.i4471) then
         db.enabled.camping = true
     end
@@ -43,9 +51,9 @@ function P.checklist(s, db)
     local buildID = build and #builds>1 and build.id or nil
     local function add(section, key, label, tip, on, goal)
         -- Preserve pre-dual-spec choices as fallbacks. Scope only class
-        -- supplies, drinks and pet food, never town, profession or Pack rows.
+        -- supplies, drinks and food, never town, profession or Pack rows.
         local preference
-        if buildID and (section=="Class" or key=="water" or key=="food") then
+        if buildID and (section=="Class" or key=="water" or key=="food" or key=="mageFood") then
             preference = "spec:"..buildID..":"..key
         end
         local enabled = db.enabled[preference or key]
@@ -119,9 +127,18 @@ function P.checklist(s, db)
     end
     local gear = add("Town", "repair", L("Repair gear"), L("Minimum durability of your most worn equipped item (%)."), true, 100)
     gear.max = 100
-    if s.damage and not next(s.pending) then
+    if s.damage then
         local saved=db.repairQuote
-        gear.estimate=saved and saved.damage==s.damage and saved.price or s.estimate
+        gear.estimate=s.estimate
+        if saved and (saved.price or 0)>0 then
+            if saved.damage==s.damage then
+                gear.estimate=saved.price
+            elseif not gear.estimate and (saved.points or 0)>0 and (s.damagePoints or 0)>0 then
+                -- The old total only applies to the old damage. Scale its
+                -- per-point cost to the full repair when tooltips are incomplete.
+                gear.estimate=math.max(1,math.floor(saved.price*s.damagePoints/saved.points+.5))
+            end
+        end
     end
     status(gear, s.condition >= gear.goal, s.condition .. "%", L("Repair to %d%%", gear.goal))
     -- This target follows equipment changes until the player saves a fixed number.
@@ -160,8 +177,28 @@ function P.checklist(s, db)
                 L(arrows and "Fill the quiver" or "Fill the ammo pouch"))
         end
     end
-    local water
-    if s.class ~= "ROGUE" and s.class ~= "WARRIOR" then
+    local function conjured(key, label, rank, held)
+        local name = P.itemName(rank.id)
+        local row = add("Supplies",key,L(label),name,true,5)
+        row.mage, row.conjure, row.iconItem = true,rank.spell,rank.id
+        count(row,held)
+        if not row.ok then row.hint = L("Conjure %d × %s",row.goal-held,name) end
+        return row
+    end
+    local water, meal
+    if s.class == "MAGE" then
+        if s.mageWater then
+            water = conjured("water","Conjure Water",s.mageWater,s.drinks)
+            water.search = L("Drinking water")
+        else
+            local learn = s.level>=4 and L("Learn Conjure Water")
+            water = add("Supplies","water",L("Drinking water"),learn or P.itemName(s.water),true,5)
+            water.mage, water.iconItem = true,s.water
+            count(water,s.drinks)
+            if learn and not water.ok then water.hint = learn end
+        end
+        if s.mageFood then meal = conjured("mageFood","Conjure Food",s.mageFood,s.meals) end
+    elseif s.class ~= "ROGUE" and s.class ~= "WARRIOR" then
         local tip = L("%s or equivalent, including conjured water. No under-level drinks.", P.itemName(s.water))
         local feral = s.class=="DRUID" and build and build.feral
         if s.class=="DRUID" then
@@ -296,7 +333,8 @@ function P.checklist(s, db)
             wrongCount = wrongCount + v.count
             leftovers[#leftovers+1] = v.count.."x "..v.name
         end
-        if keep[id] ~= true and not (v.ammo and ammo.on) and not (v.water and water and water.on) then
+        if keep[id] ~= true and not (v.ammo and ammo.on) and not (v.water and water and water.on)
+            and not (v.meal and meal and meal.on) then
             if disenchant and v.disenchant and not keep[id] then
                 for name,count in pairs(v.disenchant) do
                     gearNames[#gearNames+1] = count.."x "..name

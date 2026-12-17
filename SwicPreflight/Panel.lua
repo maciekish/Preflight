@@ -24,6 +24,71 @@ local function taskPicture(row)
     return "Interface\\Icons\\"..path
 end
 
+-- Keep the secure button independent of the animated checklist. Anchoring
+-- a protected frame to a pooled row would protect its ancestors in combat.
+-- Arm a single, short-lived hit target only while hovering a cast icon.
+local function conjureBinder(viewport)
+    local cast, source
+    local function disarm()
+        if not InCombatLockdown() then cast:Hide() end
+    end
+    local function arm(button)
+        local row=button:GetParent().data
+        if InCombatLockdown() or not row or not row.conjure or row.ok or button.disabled
+            or not button:IsVisible() or not C_SpellBook.IsSpellKnown(row.conjure) then return end
+        local top,bottom=button:GetTop(),button:GetBottom()
+        if not top or not bottom or top>(viewport:GetTop() or 0)
+            or bottom<(viewport:GetBottom() or top) then return end
+        if not cast then
+            cast=CreateFrame("Button",nil,UIParent,"SecureActionButtonTemplate,SecureHandlerStateTemplate")
+            cast:Hide()
+            cast:RegisterForClicks("AnyUp","AnyDown")
+            cast:SetAttribute("type1","spell")
+            cast:SetAttribute("_onstate-combat",[[if newstate=="fight" then self:Hide() end]])
+            RegisterStateDriver(cast,"combat","[combat] fight; rest")
+            cast:SetScript("OnLeave",disarm)
+            cast:SetScript("OnHide",function(self)
+                source=nil
+                if GameTooltip:GetOwner()==self then GameTooltip:Hide() end
+            end)
+            cast:SetScript("OnEnter",function(self)
+                GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+                GameTooltip:SetText(source.title)
+                GameTooltip:AddLine(source.tip)
+                GameTooltip:Show()
+            end)
+            cast:SetScript("OnUpdate",function(self)
+                if InCombatLockdown() then return end
+                if not source or not source:IsVisible() or source.disabled
+                    or source:GetParent().data~=self.boundRow
+                    or source:GetLeft()~=self.x or source:GetBottom()~=self.y
+                    or source:GetEffectiveScale()~=self.sizeScale then disarm() end
+            end)
+        end
+        local x,y=button:GetLeft(),button:GetBottom()
+        if not x or not y then return end
+        local scale=button:GetEffectiveScale()
+        local ratio=scale/UIParent:GetEffectiveScale()
+        source=button
+        cast.boundRow,cast.x,cast.y,cast.sizeScale=row,x,y,scale
+        cast:SetAttribute("spell1",row.conjure)
+        cast:SetFrameStrata(button:GetFrameStrata())
+        cast:SetFrameLevel(button:GetFrameLevel()+1)
+        cast:ClearAllPoints()
+        cast:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",x*ratio,y*ratio)
+        cast:SetSize(button:GetWidth()*ratio,button:GetHeight()*ratio)
+        cast:Show()
+    end
+    return function(button,row)
+        if not row.conjure or button.castHook then return end
+        button.castHook=true
+        button:HookScript("OnEnter",arm)
+        button:HookScript("OnHide",function(self)
+            if source==self then disarm() end
+        end)
+    end
+end
+
 function P.panel(db, refresh, open)
     local colors, classTheme
     -- Use the locale-independent class token. An older SwicUI still works
@@ -80,7 +145,9 @@ function P.panel(db, refresh, open)
         end
         return {infoTip=info, waypointTip=waypoint, waypointDisabled=disabled,
             texture=db.enabled.taskIcons~=false and taskPicture(row) or nil, complete=row.ok,
-            actionIcon=icon, actionTip=tip, actionDisabled=inactive,
+            actionIcon=icon, actionTip=row.conjure and L(row.ok and "Target reached" or "Click to conjure") or tip,
+            actionTexture=row.conjure and C_Spell.GetSpellTexture(row.conjure),
+            actionDisabled=inactive or (row.conjure and row.ok),
             icon=row.ok and "C" or "A", color=row.ok and colors.mint or colors.amber, value=row.value,
             detail=sub, detailWidth=row.key == "camping" and 226 or nil}
     end
@@ -98,6 +165,7 @@ function P.panel(db, refresh, open)
         end,
     }
     f = UI.new(opts,db)
+    opts.bindAction=conjureBinder(f.viewport)
     colors = f.theme and f.theme.colors or UI.colors
     local metrics = f.theme and f.theme.metrics or {padding=16,width=UI.width,footerHeight=38}
     settings = P.settingsWindow(db,refresh,f,f.ui.minimap(db,open),classTheme)

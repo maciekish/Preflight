@@ -100,7 +100,7 @@ end
 
 -- Resolve real shortages first, so bank reserves and quantities never depend
 -- on a manual check. A cold item cache cannot prove that a task cleared.
-function P.snoozeApply(db,todo,ready,checks,custom,loading,buildID,items)
+function P.snoozeApply(db,todo,ready,checks,custom,loading,buildID,items,worn)
     if not db.snoozes or not next(db.snoozes) then return end
     if not loading then
         local seen = {}
@@ -117,7 +117,7 @@ function P.snoozeApply(db,todo,ready,checks,custom,loading,buildID,items)
             -- Eligibility can change while a stack is locked, reserved or
             -- needed for a quest. Only actual absence ends an item hold.
             local item = tonumber(id:match("^keep:(%d+)$"))
-            if item and items and items[item] then seen[id] = true end
+            if item and ((items and items[item]) or (worn and worn[item])) then seen[id] = true end
             local spec = id:match("^spec:([^:]+):")
             if not seen[id] and (not spec or spec==tostring(buildID)) then db.snoozes[id] = nil end
         end

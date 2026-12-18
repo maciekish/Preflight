@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.ruRU = {
+    ["Load ammo from bank"] = "Боеприпасы из банка",
+    ["Load %d × %s"] = "Загрузить %d × %s",
+    ["Swap %s for %s"] = "Заменить %s на %s",
+    ["Sell unusable gear"] = "Продать неподходящие вещи",
+    ["White weapons and armor your class can never equip."] = "Белое оружие и броня, которые ваш класс никогда не сможет носить.",
+    ["Ammo pouch"] = "Подсумок",
+    ["Quiver"] = "Колчан",
+    ["Equipped: %s"] = "Надето: %s",
+    ["Click again once the equipped bag is empty."] = "Щёлкните ещё раз, когда надетая сумка опустеет.",
+    ["Stash wrong ammo and bags"] = "Сдать неподходящие боеприпасы и сумки в банк",
     ["Combine %d × %s"] = "Объединить %d × %s",
     ["Waylaid crates"] = "Потерянные ящики",
     ["Fill: %d"] = "Заполнить: %d",

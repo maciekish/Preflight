@@ -173,6 +173,9 @@ function P.checklist(s, db)
         if not space.ok then space.hint = L("Free %d more slots", space.goal-s.free) end
     end
 
+    local unusable = add("Town","unusable",L("Sell unusable gear"),
+        L("White weapons and armor your class can never equip."),true)
+
     add("Supplies","minMax",L("Min / max targets"),
         L("Warn below the minimum and refill to the maximum. Turn off to restore your previous targets."),false)
     local arrows = s.ammo == 2
@@ -368,13 +371,22 @@ function P.checklist(s, db)
     local plans = s.crates and bank.on and not loading and P.cratePlans(s,db,keep)
     local crateTips,bankCrates,fillCount,toBank,split = {},{},0,0,0
     local materials, trash, leftovers, wrongCount = {}, {}, {}, 0
-    local gearNames, recipeNames = {}, {}
-    for id, v in pairs(s.items) do
-        if v.wrongAmmo and v.count > 0 then
-            if wrongCount==0 or id<wrong.iconItem then wrong.iconItem=id end
-            wrongCount = wrongCount + v.count
-            leftovers[#leftovers+1] = v.count.."x "..v.name
+    local bagCount,bagIcon = 0,nil
+    local gearNames, recipeNames, whiteGear = {}, {}, {}
+    -- One exception covers every loose or equipped copy of the same item.
+    local function held(row,id,name,n)
+        local key = "keep:"..id
+        local entry = db.snoozes and db.snoozes[key]
+        if not loading then
+            row.keepOptions = row.keepOptions or {}
+            local prior = row.keepOptions[id]
+            if prior then prior.count=prior.count+n; return entry end
+            row.keepOptions[id] = {key=key,id=id,on=row.on,label=name,count=n,snooze=entry and entry.mode}
         end
+        if entry then row.kept = (row.kept or 0)+1 end
+        return entry
+    end
+    for id, v in pairs(s.items) do
         if keep[id] ~= true and not (v.ammo and ammo.on) and not (v.water and water and water.on)
             and not (v.meal and meal and meal.on) then
             if disenchant and v.disenchant and not keep[id] then
@@ -383,7 +395,8 @@ function P.checklist(s, db)
                 end
             end
             local n = v.count - (keep[id] or 0)
-            local dest = v.junk and trash or (v.reagent and materials) or (v.recipe and recipeNames)
+            local dest = (v.wrongAmmo or v.wrongBag) and leftovers
+                or (v.junk and trash) or (v.unusable and whiteGear) or (v.reagent and materials) or (v.recipe and recipeNames)
             if dest and n > 0 and not db.ignored[id] then
                 -- Respect reserves in bag order, exactly as the click will.
                 -- A partial surplus still warrants a manual banking reminder.
@@ -396,21 +409,19 @@ function P.checklist(s, db)
                         if allowed+size <= deposit then allowed = allowed+size end
                     end
                 end
-                if v.junk then n = allowed end
-                local row = v.junk and junk or (v.recipe and recipes or bank)
-                if n>0 then
-                    local key = "keep:"..id
-                    local entry = db.snoozes and db.snoozes[key]
-                    if not loading then
-                        row.keepOptions = row.keepOptions or {}
-                        row.keepOptions[id] = {key=key,id=id,on=row.on,label=v.name,count=n,snooze=entry and entry.mode}
+                if v.junk or v.unusable then n = allowed end
+                local row = dest==leftovers and wrong or (v.junk and junk) or (v.unusable and unusable)
+                    or (v.recipe and recipes or bank)
+                if n>0 and held(row,id,v.name,n) then n,allowed = 0,0 end
+                if n>0 and row==wrong then
+                    leftovers[#leftovers+1] = n.."x "..v.name
+                    if v.wrongBag then
+                        bagCount,bagIcon = bagCount+n,math.min(bagIcon or id,id)
+                    else
+                        if wrongCount==0 or id<wrong.iconItem then wrong.iconItem=id end
+                        wrongCount = wrongCount+n
                     end
-                    if entry then
-                        row.kept = (row.kept or 0)+1
-                        n,allowed = 0,0
-                    end
-                end
-                if n>0 and v.recipe then
+                elseif n>0 and v.recipe then
                     -- Only one copy can be learned. Reassess extras after use.
                     local name = (n>1 and v.recipe~="Learn" and n.."× " or "")..v.name
                     local title = L(v.recipe)..": "..name
@@ -431,7 +442,12 @@ function P.checklist(s, db)
                 if allowed > 0 and not loading then
                     row.townItems = row.townItems or {}
                     row.townItems[id] = allowed
-                    if v.junk and v.price then
+                    if v.unusable then
+                        row.iconItem = math.min(row.iconItem or id,id)
+                        row.saleGuids = row.saleGuids or {}
+                        for guid in pairs(v.guids) do row.saleGuids[guid] = v.price end
+                    end
+                    if (v.junk or v.unusable) and v.price then
                         row.saleTotal = (row.saleTotal or 0) + allowed * v.price
                     end
                 end
@@ -488,34 +504,61 @@ function P.checklist(s, db)
                 end
             end
         end
-        if row.townItems then
+    end
+    local function describeItems(row)
+        if row.townItems or row.bankBag then
             local items = {}
-            for id,count in pairs(row.townItems) do
+            for id,count in pairs(row.townItems or {}) do
                 items[#items+1] = count.."x "..s.items[id].name
             end
+            if row.bankBag then items[#items+1] = L("Equipped: %s",row.bankBag.name) end
             table.sort(items)
             row.actionItems = table.concat(items,"\n")
         end
     end
     town(bank, materials)
     town(junk, trash)
+    if #whiteGear>0 or unusable.kept then town(unusable,whiteGear) end
     if #recipeNames>0 or recipes.kept then town(recipes,recipeNames) end
     if disenchant and (#gearNames>0 or not loading) then
         town(disenchant,gearNames)
         if #gearNames>0 then disenchant.tip = table.concat(gearNames,"\n") end
     end
 
-    if s.ammo and (wrongCount > 0 or not loading) then
-        if wrongCount > 0 then
+    for _,bag in ipairs(s.wrongBags or {}) do
+        local id = bag.id
+        if not keep[id] and not db.ignored[id] and not held(wrong,id,bag.name,1) then
+            bagCount,bagIcon = bagCount+1,math.min(bagIcon or id,id)
+            leftovers[#leftovers+1] = L("Equipped: %s",bag.name)
+            if not bag.empty then
+                wrong.emptyFirst = true
+            elseif bag.guid and not loading and not wrong.bankBag then
+                wrong.bankBag = bag
+            end
+        end
+    end
+    for _,row in ipairs({bank,junk,recipes,wrong,unusable}) do describeItems(row) end
+    if not loading and P.bankOpen and s.ammo and P.planAmmo then
+        P.planAmmo(s,db,wrong,ammo,loose,#leftovers>0)
+    end
+    if wrong.refill then
+        wrong.label = L("Load ammo from bank")
+        status(wrong,false,tostring(wrong.refill.amount),wrong.refill.name)
+    elseif s.ammo and (#leftovers > 0 or not loading) then
+        local hint = L(arrows and "Shot with a bow or crossbow" or "Arrows with a gun")
+        if #leftovers>0 then
             wrong.tip = wrong.tip.."\n\n"..listItems(leftovers)
         end
-        status(wrong, wrongCount == 0, wrongCount == 0 and L("Clear") or tostring(wrongCount),
-            L(arrows and "Shot with a bow or crossbow" or "Arrows with a gun"))
+        if wrongCount==0 and bagCount>0 then
+            wrong.iconItem = bagIcon
+            hint = L(arrows and "Ammo pouch" or "Quiver")
+        end
+        status(wrong,#leftovers==0,#leftovers==0 and L("Clear") or tostring(wrongCount>0 and wrongCount or bagCount),hint)
     end
     if loading then
         todo[#todo+1] = {label=L("Checking inventory"), value=L("Loading"), tip=L("Waiting for item data.")}
     end
-    if P.snoozeApply then P.snoozeApply(db,todo,ready,checks,custom,loading,buildID,s.items) end
+    if P.snoozeApply then P.snoozeApply(db,todo,ready,checks,custom,loading,buildID,s.items,s.worn) end
     local visible = {}
     for _, row in ipairs(todo) do visible[#visible+1] = row end
     for _, row in ipairs(ready) do visible[#visible+1] = row end

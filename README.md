@@ -16,7 +16,7 @@ Taking the junk with you? **Right-click the task icon on the left** to snooze it
 
 - **In town:** repairs, free bag space, junk to sell, plus spare materials and other classes’ spell reagents to bank.
 - **Supplies:** drinks, potions, class reagents and food your last called pet can eat, even while you fly.
-- **Ammo:** how many full stacks you have across all your bags, plus any leftovers of the wrong type.
+- **Ammo:** how many full stacks you have across all your bags, plus any mismatched ammo, quivers or ammo pouches.
 - **Professions:** tools, fishing gear, camp supplies and soulbound items you can disenchant.
 - **Camp:** your Cozy Sleeping Bag appears on the checklist when the game confirms you own it; a bag in your personal bank still needs to be packed. You can turn this check off.
 - **Your own pack list:** drop in an item from your bags or paste a link and set the quantity you want.
@@ -25,6 +25,10 @@ Taking the junk with you? **Right-click the task icon on the left** to snooze it
 ## While you’re in town
 
 Hover over a dim action button to see what to buy, bank or sell. At a vendor you can sell junk, repair gear and restock supplies. The line below each action shows the total you’ll pay or receive. Preflight picks the best ammo you can use from that vendor. An amber **!** in the purchase tooltip means it’s an upgrade. At the bank you can stash spare reagents.
+
+**Sell unusable gear** is separate from gray junk. It lists white weapons and armor your class can never equip. A low-level Hunter keeps mail, and a Paladin keeps plate. Not having trained a weapon yet never makes it a sale candidate. Review the items and total before clicking at a merchant.
+
+At your personal bank, click **Wrong ammo type in bags** to stash mismatched ammo and spare quivers or pouches. Once the equipped bag is empty, hover to check the next step. The button offers to swap it for the largest known matching bag you can use in the bank, or to stash it if none is available. Click the ammo row to load matching ammo into the equipped bag up to your target. Review and click each step separately. Preflight never binds a new bag for you or uses the account bank.
 
 Waylaid Crates count as reagents, not consumables. Hover over the reagent row to see which crates to fill, what to craft first using your learned recipes, and which crates to bank for later. Preflight keeps the recommended bundles and their ingredients out of the stash action. It never crafts or fills a crate for you.
 
@@ -40,7 +44,7 @@ With dual talents, **Settings → Talent build** follows your active build or le
 
 The gear opens a separate window for settings and your pack list. Pick a category on the left or search across all settings. Theme names sit on a sample of their own header art.
 
-To keep just one item, right-click the **Sell junk** or **Bank reagents** icon and choose **Keep an item**. Choose a snooze duration or **Always ignore**. Undo permanent exceptions in **Settings → Town → Ignored items**.
+To keep just one item, right-click the task icon on a sale or banking row and choose **Keep an item**. Choose a snooze duration or **Always ignore**. Undo permanent exceptions in **Settings → Town → Ignored items**.
 
 **Settings → Supplies → Min / max targets** is off by default. Turn it on to warn below one amount and restock to another. For example, warn below 600 arrows but buy up to 2,800. Turning it off restores your original targets.
 

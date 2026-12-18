@@ -54,7 +54,7 @@ C_Container={
     UseContainerItem=function(b,s,unit,kind,reagent)
         assert(not unit and not reagent)
         local id=bags[b][s].itemID
-        assert((merchant and not kind and id<100) or (bank and kind==0 and id>=200))
+        assert((merchant and not kind and (id<100 or id==215376 or id==4020)) or (bank and kind==0 and id>=200))
         calls[#calls+1]={id=id,count=bags[b][s].stackCount}
         if afterUse then afterUse() end
     end,
@@ -65,7 +65,7 @@ end
 local function rows()
     local result={}
     for _,r in ipairs(P.checklist(P.scan(),db)[2]) do result[r.key]=r end
-    return result.junk,result.bank,result.recipes
+    return result.junk,result.bank,result.recipes,result.unusable
 end
 local function reset()
     db=P.defaults({pack={3,201}})
@@ -243,6 +243,347 @@ bags[0][6]=stack(212);rows()
 bags[0][6]=stack(200);junk,stash=rows()
 assert(not stash.kept and stash.townItems[200],"clearing the item ends its temporary exception")
 print("PASS: explicit merchant and character-bank actions, reserved items and stale interactions")
+
+-- A quiver in a general bag is a normal deposit. An equipped one is
+-- not a stack and must never be picked up while it still contains ammo.
+do
+    reset()
+    db.enabled.ammo=false
+    local oldID,oldInfo=GetInventoryItemID,C_Item.GetItemInfo
+    local gear={[18]=13,[0]=2512}
+    local kinds={[11]={2,2},[12]={2,18},[13]={2,3},[14]={2,19},[2512]={6,2},[2516]={6,3},
+        [2101]={11,2},[2102]={11,3},[9001]={11,1},[9002]={1,0}}
+    function GetInventoryItemID(_,slot) return gear[slot] end
+    function GetInventoryItemDurability() end
+    function C_Item.GetItemInfoInstant(id) return id,"","","",1,unpack(kinds[id]) end
+    function C_Item.GetItemInfo(id)
+        if not kinds[id] or pending==id then return oldInfo(id) end
+        return "Item "..id,"link",1,1,1,"","",1,"",1,0,kinds[id][1],kinds[id][2],0,0,nil,false
+    end
+    local function warning()
+        for _,r in ipairs(P.checklist(P.scan(),db)[2]) do if r.key=="wrongAmmo" then return r end end
+    end
+    bags={[0]={stack(2512,30),stack(2516,25),stack(2101),stack(2102),stack(9001),stack(9002),stack(212)},
+        [1]={stack(2512,5)},[6]={stack(2512,200)}}
+    local row=warning()
+    assert(row.townItems and row.townItems[2512]==35 and row.townItems[2101]==1,"missing ammo and quiver stash list")
+    local button=P.action(row,db)
+    assert(button and button.icon=="stash" and button.disabled and not P.runTownAction(row,db),"no bank")
+    P.bankOpen,bank=true,true
+    row=warning()
+    assert(row.value=="35" and row.actionItems=="1x Item 2101\n35x Item 2512")
+    assert(not P.action(row,db).disabled and not select(2,rows()).townItems[2512])
+    gear[18]=11
+    assert(not P.runTownAction(row,db) and #calls==0,"weapon swap cancels stale action")
+    for _,weapon in ipairs({11,12}) do
+        gear[18],calls=weapon,{}
+        row=warning()
+        assert(row.value=="25" and P.runTownAction(row,db))
+        assert(#calls==2 and calls[1].id==2516 and calls[2].id==2102,"only shot and pouch")
+    end
+    gear[18],calls=14,{}
+    assert(not warning().value and not P.runTownAction(row,db),"no projectiles for a wand")
+    gear[18]=13
+    row=warning()
+    tab=1; assert(not P.runTownAction(row,db)); tab=0
+    combat=true; assert(not P.runTownAction(row,db)); combat=nil
+    db.enabled.wrongAmmo=false;assert(not P.runTownAction(row,db));db.enabled.wrongAmmo=true
+    pending=2101;assert(not P.runTownAction(row,db));pending=nil
+    bags[0][1].quest,bags[0][3].isLocked=true,true
+    assert(P.runTownAction(row,db) and #calls==1 and calls[1].count==5,"quest items and locks")
+    bags[0][1].quest,bags[0][3].isLocked=nil,nil
+    db.pack,db.ignored[2101]={2512},"Quiver"
+    assert(not P.runTownAction(row,db) and warning().ok,"pack and ignored items")
+    db.pack,db.ignored={},{}
+    calls={}
+    assert(P.runTownAction(row,db) and #calls==3)
+    assert(calls[1].id==2512 and calls[2].id==2101 and calls[3].id==2512)
+    bags={[0]={stack(2101),stack(2102)}}
+    row=warning();assert(not row.ok and row.iconItem==2101 and row.townItems[2101] and not row.townItems[2102])
+    assert(P.runTownAction(row,db) and #calls==4 and calls[4].id==2101)
+    P.keepItem(db,row.keepOptions[2101],"logout")
+    local slots,free,allowed=C_Container.GetContainerNumSlots,C_Container.GetContainerNumFreeSlots,C_Bank.IsItemAllowedInBankType
+    local guid,occupied,busy,drop,fail,interrupted="bag-a",false,false,0,false,false
+    Enum.BagIndex.CharacterBankTab_1,Enum.BagIndex.CharacterBankTab_9=6,14
+    gear[20]=2101
+    bags={[0]={},[1]={stack(2512,23)},[6]={}}
+    function C_Container.GetContainerNumSlots(b) return (b==1 or b==6) and 1 or slots(b) end
+    function C_Container.GetContainerNumFreeSlots(b)
+        if b==1 then return bags[1][1] and 0 or 1, gear[20]==2101 and 1 or 2 end
+        return free(b)
+    end
+    function C_Bank.FetchPurchasedBankTabData(kind) assert(kind==0);return {{ID=15},{ID=6}} end
+    function C_Container.GetContainerFreeSlots(b) assert(b==6);return occupied and {} or {1} end
+    function ItemLocation:CreateFromEquipmentSlot(i) assert(i==20);return {equipment=i} end
+    function C_Item.GetItemGUID(loc) assert(loc.equipment==20);return guid end
+    function C_Item.IsLocked(loc) assert(loc.equipment==20);return busy end
+    function C_Bank.IsItemAllowedInBankType(kind,loc)
+        if loc.equipment then return not denied end
+        return allowed(kind,loc)
+    end
+    function PickupBagFromSlot(i)
+        assert(i==20 and not cursor and not bags[1][1] and not occupied and bank and not busy)
+        cursor="item"
+        if interrupted then bank=false end
+    end
+    function ClearCursor() cursor=nil end
+    function GetCursorInfo() return cursor,cursor and gear[20] end
+    function C_Container.PickupContainerItem(b,s)
+        assert(b==6 and s==1 and cursor=="item" and bank and not occupied and not bags[b][s])
+        if fail then error("rejected") end
+        drop=drop+1
+        bags[6][1],gear[20],cursor=stack(gear[20]),nil,nil
+    end
+    row=warning()
+    assert(row.kept==1 and warning().keepOptions[2101].snooze=="logout","equipping a bag keeps its snooze")
+    P.keepItem(db,row.keepOptions[2101],nil)
+    row=warning()
+    assert(row.tip:find("Item 2101") and row.actionItems=="23x Item 2512","leave equipped bag until empty")
+    assert(P.runTownAction(row,db) and #calls==5 and calls[5].id==2512 and drop==0)
+    bags[1][1]=nil
+    assert(not P.runTownAction(row,db),"the old quote cannot remove a newly empty bag")
+    row=warning()
+    assert(not row.ok and row.iconItem==2101 and row.actionItems:find("Item 2101"))
+    occupied=true;assert(not P.runTownAction(row,db));occupied=false
+    occupied,bags[0][1]=true,stack(2512,10)
+    assert(P.runTownAction(warning(),db) and #calls==6 and calls[6].id==2512 and not cursor,
+        "a full tab can still accept ammo that stacks")
+    occupied,bags[0][1]=false,nil
+    P.keepItem(db,row.keepOptions[2101],"always")
+    assert(warning().ok and not P.runTownAction(row,db))
+    db.ignored={}
+    busy=true;assert(not P.runTownAction(row,db));busy=false
+    guid="bag-b";assert(not P.runTownAction(row,db));guid="bag-a"
+    denied=true;assert(not P.runTownAction(row,db));denied=nil
+    gear[18]=12;assert(not P.runTownAction(row,db));gear[18]=13
+    cursor="spell";assert(not P.runTownAction(row,db) and cursor=="spell");cursor=nil
+    bags[1][1]=stack(2512,1);assert(not P.runTownAction(row,db));bags[1][1]=nil
+    db.pack={2101};assert(not P.runTownAction(row,db));db.pack={}
+    interrupted=true;assert(not P.runTownAction(row,db) and not cursor);interrupted=false;bank=true
+    fail=true;assert(not P.runTownAction(row,db) and not cursor and drop==0);fail=false
+    assert(P.runTownAction(row,db) and not cursor and drop==1 and bags[6][1].itemID==2101 and warning().ok)
+    gear[18],gear[20],bags[6][1]=12,2102,nil
+    assert(P.runTownAction(warning(),db) and drop==2 and bags[6][1].itemID==2102)
+    C_Container.GetContainerNumSlots,C_Container.GetContainerNumFreeSlots,C_Bank.IsItemAllowedInBankType=slots,free,allowed
+    C_Container.GetContainerFreeSlots,C_Container.PickupContainerItem,C_Bank.FetchPurchasedBankTabData=nil,nil,nil
+    C_Item.IsLocked,C_Item.GetItemGUID,ItemLocation.CreateFromEquipmentSlot=nil,nil,nil
+    PickupBagFromSlot,ClearCursor=nil,nil
+    function GetCursorInfo() return cursor end
+    GetInventoryItemID,C_Item.GetItemInfo,C_Item.GetItemInfoInstant=oldID,oldInfo,nil
+    GetInventoryItemDurability=nil
+end
+print("PASS: bank only wrong projectiles, packed and empty equipped ammo containers")
+
+-- Simulate the native bank cursor: each click must be quoted from live
+-- slots. No delayed moves when a bag or the type of ammo changes.
+do
+    reset()
+    P.bankOpen,bank,P.interaction=true,true,{}
+    local oldC,oldI,oldB,oldL=C_Container,C_Item,C_Bank,ItemLocation
+    local weapon,worn,hand,refuse,occupied=13,2101,nil,false,false
+    local kinds={[13]={2,3},[12]={2,18},[2101]={11,2},[2102]={11,3},[5441]={11,3},
+        [7372]={11,3,30},[2512]={6,2},[2516]={6,3},[2519]={6,3,10},[11284]={6,3,40}}
+    local function slot(id,n,tag)
+        local v=stack(id,n)
+        v.guid=tag or "item"..id
+        return v
+    end
+    bags={[0]={},[1]={},[6]={slot(2102),slot(5441),slot(7372),slot(2512,200),slot(2516,200),
+        slot(2519,100),slot(11284,200),slot(2519,200,"extra")}}
+    local function find(key)
+        for _,r in ipairs(P.checklist(P.scan(nil,nil,db),db)[1]) do if r.key==key then return r end end
+    end
+    function GetInventoryItemID(_,i) if i==18 then return weapon elseif i==20 then return worn end end
+    function GetInventoryItemDurability() end
+    function GetCursorInfo() if hand then return "item",hand.itemID end end
+    function ClearCursor() hand=nil end
+    function PutItemInBag(inv)
+        assert(inv==20 and hand and hand.itemID~=worn and not next(bags[1]))
+        if refuse then return false end
+        local old=worn
+        worn=hand.itemID
+        hand=slot(old)
+        return true
+    end
+    ItemLocation={CreateFromBagAndSlot=oldL.CreateFromBagAndSlot,CreateFromEquipmentSlot=function(_,i) return {equipment=i} end}
+    C_Item={
+        GetItemInfoInstant=function(id) local k=kinds[id];return id,"","","",1,k[1],k[2] end,
+        GetItemInfo=function(id)
+            if id==pending then return end
+            local k=kinds[id]
+            if not k then return oldI.GetItemInfo(id) end
+            return "Item "..id,"link",1,k[3] or 1,k[3] or 1,"","",k[1]==6 and 200 or 1,"",1,0,k[1],k[2],0
+        end,
+        GetItemGUID=function(loc) if loc.equipment then return "item"..worn end;return bags[loc.bag][loc.slot].guid end,
+        IsLocked=function() return false end,
+    }
+    C_Bank={CanUseBank=oldB.CanUseBank,IsItemAllowedInBankType=function() return true end,
+        FetchPurchasedBankTabData=function(kind) assert(kind==0);return {{ID=15},{ID=6}} end}
+    C_Container=setmetatable({
+        GetContainerNumSlots=function(b) assert(b<=6);return b==1 and 6 or b==6 and 8 or 0 end,
+        GetContainerNumFreeSlots=function(b) return 6-#bags[1],worn==2101 and 1 or 2 end,
+        GetContainerFreeSlots=function() return {} end,
+        PickupContainerItem=function(b,i)
+            local prev=bags[b][i]
+            if hand and b==1 then
+                assert(kinds[hand.itemID][2]==kinds[worn][2] and not occupied)
+                if prev then
+                    assert(prev.itemID==hand.itemID and prev.stackCount+hand.stackCount<=200)
+                    prev.stackCount=prev.stackCount+hand.stackCount; hand=nil;return
+                end
+            end
+            bags[b][i],hand=hand,prev
+        end,
+        SplitContainerItem=function(b,i,n)
+            local src=bags[b][i]
+            assert(b==6 and not hand and n>0 and n<src.stackCount)
+            src.stackCount=src.stackCount-n
+            hand=slot(src.itemID,n)
+        end,
+    },{__index=oldC})
+    local r=find("wrongAmmo")
+    assert(r and r.exchange and r.exchange.id==5441,"largest usable banked pouch, not the level 30 one")
+    local act=P.action(r,db)
+    assert(act.icon=="stash" and act.tip:find("Item 5441"))
+    local original=bags[6][2]
+    for _,flag in ipairs({"isLocked","quest"}) do
+        original[flag]=true;assert(not P.runTownAction(r,db));original[flag]=nil
+    end
+    pending=5441;assert(not P.runTownAction(r,db));pending=nil
+    db.ignored[5441]="hold";assert(not P.runTownAction(r,db));db.ignored={}
+    original.guid="changed";assert(not P.runTownAction(r,db));original.guid="item5441"
+    combat=true;assert(not P.runTownAction(r,db));combat=nil
+    weapon=12;assert(not P.runTownAction(r,db));weapon=13
+    tab=1;assert(not P.runTownAction(r,db));tab=0
+    bags[1][1]=slot(2512,20);assert(not P.runTownAction(r,db));bags[1][1]=nil
+    refuse=true;assert(not P.runTownAction(r,db) and worn==2101 and not hand);refuse=false
+    bags[6][2]=original
+    assert(P.runTownAction(r,db) and worn==5441 and not hand and bags[6][2].itemID==2101)
+    assert(not P.runTownAction(r,db))
+    db.enabled.loose,db.targets.loose=true,240
+    bags[1][1]=slot(2519,150,"held")
+    local load=find("ammo")
+    assert(load.refill and load.refill.amount==90 and load.refill.id==2519)
+    assert(P.action(load,db).tip:find("90") and P.action(load,db).icon=="stash")
+    tab=1;assert(not P.runTownAction(load,db));tab=0
+    weapon=12;assert(not P.runTownAction(load,db));weapon=13
+    bags[6][6].isLocked=true;assert(not P.runTownAction(load,db));bags[6][6].isLocked=nil
+    db.targets.loose=160;assert(not P.runTownAction(load,db));db.targets.loose=240
+    assert(P.runTownAction(load,db) and bags[1][1].stackCount==200 and not hand)
+    local nextLoad=find("ammo")
+    if not nextLoad.ok then assert(P.runTownAction(nextLoad,db)) end
+    assert(find("ammo").ok and bags[1][2].itemID==2519 and bags[1][2].stackCount==40 and not hand)
+    assert(not P.runTownAction(load,db))
+    bags[1]={slot(2519,150,"held")}
+    bags[6][6],bags[6][8]=slot(2519,100),nil
+    db.enabled.minMax=true
+    db.ranges.ammo={warn=190,goal=240}
+    assert(P.runTownAction(find("ammo"),db))
+    local topup=find("ammo")
+    assert(topup.ok and topup.refill and topup.refill.amount==40 and P.runTownAction(topup,db),
+        "stay ready and offer the rest of the original refill")
+    assert(not find("ammo").refill)
+    db.enabled.minMax,db.enabled.loose=false,false
+    bags[1]={slot(2516,130)}
+    for i=2,6 do bags[1][i]=slot(2516,200) end
+    local partial=find("ammo")
+    assert(partial.refill and partial.refill.id==2516 and partial.refill.amount==70,
+        "skip a higher grade that cannot fit")
+    db.enabled.loose=true
+    bags[1]={};weapon=12
+    local reverse=find("wrongAmmo")
+    assert(reverse.exchange.id==2101 and P.runTownAction(reverse,db) and worn==2101 and not hand)
+    db.enabled.ammo=false
+    local final=find("wrongAmmo")
+    assert(final and final.refill and P.runTownAction(final,db) and bags[1][1].itemID==2512)
+    P.interaction={}
+    assert(not find("wrongAmmo").refill,"the swap offer must not outlive the bank visit")
+    assert(bags[6][7].stackCount==200 and bags[6][5].stackCount==200)
+    P.interaction=nil
+    C_Container,C_Item,C_Bank,ItemLocation=oldC,oldI,oldB,oldL
+    GetInventoryItemID,GetInventoryItemDurability,PutItemInBag,ClearCursor=function() end,nil,nil,nil
+    function GetCursorInfo() return cursor end
+end
+print("PASS: swap equipped ammo bags at the personal bank and refill to the configured target")
+
+-- The white sale is its own quote, never part of Sell junk.
+do
+    reset()
+    local who,base,unit="HUNTER",C_Item.GetItemInfo,UnitClass
+    local gear={
+        [215376]={2,4,1257}, [4020]={4,4,800}, [4010]={4,3,550}, [4011]={4,2,450},
+        [3800]={4,6,330}, [4021]={4,4,500,2}, [4022]={4,4,700,3},
+        [2901]={2,14,1}, [6206]={2,1,1}, [6256]={2,20,1}, [269716]={2,15,1},
+        [4023]={2,3,500}, [4024]={4,0,10}, [4025]={4,4,0}, [4026]={2,4,900},
+    }
+    function UnitClass() return "",who end
+    function C_Item.GetItemInfo(id)
+        if pending==id then return end
+        local g=gear[id]
+        if not g then return base(id) end
+        return id==215376 and "Crusader's Mace" or "Item "..id,"link",g[4] or 1,35,26,"","",1,
+            g[1]==2 and "INVTYPE_WEAPON" or "INVTYPE_CHEST",1,g[3],g[1],g[2],0,0,nil,false
+    end
+    function C_Item.CanBeRefunded(loc) return bags[loc.bag][loc.slot].refund or false end
+    function C_Item.IsCosmeticItem(id) return id==4026 end
+    function C_Item.GetItemGUID(loc) return bags[loc.bag][loc.slot].guid end
+    C_CurrencyInfo={GetCoinTextureString=function(n) return n.."c" end}
+    local saved
+    C_EquipmentSet={CanUseEquipmentSets=function() return true end,GetEquipmentSetIDs=function() return {1} end,
+        GetItemIDs=function() return {saved} end}
+    local function piece(id,guid)
+        local info=stack(id)
+        info.guid=guid or "guid-"..id
+        info.hyperlink="|Hitem:"..id..":0:0:0|h[Gear]|h"
+        info.quality=gear[id][4] or 1
+        return info
+    end
+    local function check() return select(4,rows()) end
+    bags={[0]={piece(215376),stack(1),piece(4010),piece(4011),piece(4021),piece(4022),piece(4023),
+        piece(4024),piece(4025),piece(4026),piece(2901),piece(6256)},[6]={piece(4020)}}
+    local r=check()
+    assert(r and r.on and not r.ok and r.saleTotal==1257 and r.actionItems=="1x Crusader's Mace",
+        "Hunter: white mace only; allow future mail, guns, tools and higher qualities")
+    assert(P.action(r,db).disabled and P.action(r,db).tip:find("1257c"))
+    merchant,P.merchantOpen=true,true
+    junk=rows()
+    assert(junk.saleTotal==17 and P.runTownAction(junk,db) and #calls==1 and calls[1].id==1)
+    local mace=bags[0][1]
+    for _,flag in ipairs({"isLocked","quest","refund","hasLoot","hasNoValue"}) do
+        mace[flag]=true;assert(not P.runTownAction(r,db),flag);mace[flag]=nil
+    end
+    mace.hyperlink="|Hitem:215376:35:0:0|h[Enchanted]|h"
+    assert(not P.runTownAction(r,db),"keep enchantments");bags[0][1]=piece(215376,"different")
+    assert(not P.runTownAction(r,db),"new copy after confirmation")
+    bags[0][1]=piece(215376)
+    pending=215376;assert(not P.runTownAction(r,db));pending=nil
+    saved=215376;assert(not P.runTownAction(r,db));saved=nil
+    db.pack={215376};assert(not P.runTownAction(r,db));db.pack={}
+    P.keepItem(db,r.keepOptions[215376],"logout")
+    assert(check().kept and not P.runTownAction(r,db))
+    P.keepItem(db,r.keepOptions[215376],"always")
+    assert(not P.runTownAction(r,db));db.ignored={}
+    db.enabled.unusable=false;assert(not P.runTownAction(r,db));db.enabled.unusable=true
+    excluded=0;assert(not P.runTownAction(r,db));excluded=nil
+    combat=true;assert(not P.runTownAction(r,db));combat=false
+    merchant=false;assert(not P.runTownAction(r,db));merchant=true
+    assert(#calls==1 and P.runTownAction(r,db) and #calls==2 and calls[2].id==215376)
+    bags[0]={piece(215376),piece(4020),piece(3800),piece(4010)}
+    local totals={HUNTER=2387,WARRIOR=0,PALADIN=0,SHAMAN=800,ROGUE=1680,
+        DRUID=1680,PRIEST=1680,MAGE=2937,WARLOCK=2937,UNKNOWN=0}
+    for token,total in pairs(totals) do
+        who=token
+        assert((check().saleTotal or 0)==total,token)
+    end
+    who="MAGE";bags[0]={piece(6206),piece(269716)}
+    assert(not check().saleTotal,"tools stay protected even without the profession")
+    who="HUNTER";bags[0]={piece(215376),piece(4020)}
+    local a=check()
+    assert(a.saleTotal==2057 and P.runTownAction(a,db) and #calls==4)
+    C_Item.GetItemInfo,UnitClass=base,unit
+    C_EquipmentSet,C_CurrencyInfo,C_Item.CanBeRefunded,C_Item.IsCosmeticItem,C_Item.GetItemGUID=nil,nil,nil,nil,nil
+end
+print("PASS: class-incompatible white gear, item protections and independent merchant sales")
 
 -- Forever class 9. The tooltip follows the client language, not Preflight's.
 reset();bank,P.bankOpen=true,true

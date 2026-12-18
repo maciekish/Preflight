@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.deDE = {
+    ["Load ammo from bank"] = "Munition aus der Bank",
+    ["Load %d × %s"] = "Lade %d × %s",
+    ["Swap %s for %s"] = "Tausche %s gegen %s",
+    ["Sell unusable gear"] = "Untragbares verkaufen",
+    ["White weapons and armor your class can never equip."] = "Weiße Waffen und Rüstung, die deine Klasse nie anlegen kann.",
+    ["Ammo pouch"] = "Munitionsbeutel",
+    ["Quiver"] = "Köcher",
+    ["Equipped: %s"] = "Angelegt: %s",
+    ["Click again once the equipped bag is empty."] = "Klicke erneut, wenn die angelegte Tasche leer ist.",
+    ["Stash wrong ammo and bags"] = "Falsche Munition und Taschen einlagern",
     ["Combine %d × %s"] = "Kombinieren: %d × %s",
     ["Waylaid crates"] = "Verirrte Kisten",
     ["Fill: %d"] = "Füllen: %d",

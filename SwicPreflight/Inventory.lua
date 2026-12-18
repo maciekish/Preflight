@@ -65,6 +65,11 @@ local function projectile(id)
     if sub == 3 then return 3 end              -- gun
 end
 
+function P.currentAmmo()
+    local slot = C_PaperDollInfo.GetInventorySlotInfo("RangedSlot")
+    return projectile(slot and GetInventoryItemID("player",slot))
+end
+
 -- Repair All covers each damaged instance, including spare gear. Never
 -- confuse a partial sum with a full estimate or count a banked item.
 local function damage(s,id,slot,now,max,bag)
@@ -100,8 +105,7 @@ local function equipped(s)
             end
         end
     end
-    local slot = C_PaperDollInfo.GetInventorySlotInfo("RangedSlot")
-    s.ammo = projectile(slot and GetInventoryItemID("player", slot))
+    s.ammo = P.currentAmmo()
 end
 
 -- Forever 1.60.1 places these ready-to-eat meals and drinks in Other
@@ -125,6 +129,24 @@ local function questLabel(id)
             and (text==ITEM_BIND_QUEST or text==ITEM_STARTS_QUEST) then return true end
     end
     return false
+end
+
+-- Forever 1.60.1 SkillRaceClassInfo: union of all training levels for
+-- each proficiency. Missing classes or subclasses are NOT evidence to sell.
+local classBit = {WARRIOR=1,PALADIN=2,HUNTER=4,ROGUE=8,PRIEST=16,SHAMAN=64,MAGE=128,WARLOCK=256,DRUID=1024}
+local weaponUsers = {
+    [0]=79, [1]=71, [2]=13, [3]=13,       -- axes, bows, guns
+    [4]=1115, [5]=1091, [6]=1031,          -- maces, polearms
+    [7]=399, [8]=7, [10]=1493,             -- swords, staves
+    [13]=1101, [15]=1501, [16]=13, [18]=13, [19]=400, -- fists, daggers, thrown, crossbows, wands
+}
+local armorUsers = {[2]=1103,[3]=71,[4]=3,[6]=67} -- leather, mail, plate, shields
+-- Tools that have a regular weapon subclass rather than Miscellaneous.
+local tools = {[6206]=true,[269716]=true,[285280]=true,[285281]=true}
+local function incompatible(token,class,sub)
+    local users = class==2 and weaponUsers or class==4 and armorUsers
+    local mask,bit = users and users[sub],classBit[token]
+    return mask and bit and math.floor(mask/bit)%2==0
 end
 
 local function readItem(s, id, allConsumables)
@@ -155,17 +177,23 @@ local function readItem(s, id, allConsumables)
         reagent = true
     end
     local supply = (allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))
+    -- Projectile and quiver subclasses both use 2 for arrows and 3 for shot.
+    local mismatch = s.ammo and (sub==2 or sub==3) and sub~=s.ammo and (class==6 or class==11)
     local item = {
-        name=name, count=0, stack=stack, reagent=class~=9 and reagent,
+        name=name, count=0, stack=stack, reagent=not mismatch and class~=9 and reagent,
         crate=crate~=nil, canFill=crate and usable,
-        junk=not crate and class~=9 and not users and quality == 0 and price > 0, price=price,
+        junk=not mismatch and not crate and class~=9 and not users and quality == 0 and price > 0, price=price,
+        unusable=quality==1 and incompatible(s.class,class,sub) and price>0 and not reagent
+            and equip and equip~="" and equip~="INVTYPE_CLOAK" and equip~="INVTYPE_BODY" and equip~="INVTYPE_TABARD"
+            and not s.worn[id] and not tools[id] and bind~=4 and not questLabel(id)
+            and not C_Item.IsCosmeticItem(id) and not (C_Item.GetItemSpell and C_Item.GetItemSpell(id)),
         recipeSkill=class==9 and (recipeOverrides[id] or recipeSkills[sub]),
         recipeLevel=class==9 and not usable and required,
         gear=s.disenchant and quality >= 2 and quality <= 4 and (class == 2 or class == 4)
             and stack == 1 and equip ~= "" and equip ~= "INVTYPE_BODY" and equip ~= "INVTYPE_TABARD",
         ammo=usable and class == 6 and sub == s.ammo,
         -- Type and level are separate: a high-level arrow is still an arrow.
-        wrongAmmo=s.ammo and class == 6 and (sub == 2 or sub == 3) and sub ~= s.ammo,
+        wrongAmmo=mismatch and class==6, wrongBag=mismatch and class==11,
         water=usable and (drink or 0) >= s.tier,
         meal=usable and s.mageFood and (meal or 0) >= s.mageFood.tier,
         supply=not crate and supply and bind ~= 4 and not questLabel(id), -- ItemBind.Quest
@@ -185,12 +213,21 @@ local function questItem(bag,slot)
 end
 
 -- The preview and last-moment click validation use the same physical slot rules.
-function P.townSlotAllowed(bag,slot,info,sell)
+function P.townSlotAllowed(bag,slot,info,sell,white)
     if info.isLocked or info.hasLoot or questItem(bag,slot) then return false end
     if sell then
-        if info.quality ~= 0 or info.hasNoValue then return false end
-        if bag == 0 then return not C_Container.GetBackpackSellJunkDisabled() end
-        return not C_Container.GetBagSlotFlag(bag,Enum.BagSlotFlags.ExcludeJunkSell)
+        if info.quality ~= (white and 1 or 0) or info.hasNoValue then return false end
+        local guid
+        if white then
+            local enchant = info.hyperlink and info.hyperlink:match("item:%d+:(%d*):")
+            if not enchant or (enchant~="" and enchant~="0") then return false end
+            local loc = ItemLocation:CreateFromBagAndSlot(bag,slot)
+            if C_Item.CanBeRefunded(loc) then return false end
+            guid = C_Item.GetItemGUID(loc)
+            if not guid then return false end
+        end
+        if bag == 0 then return not C_Container.GetBackpackSellJunkDisabled(),guid end
+        return not C_Container.GetBagSlotFlag(bag,Enum.BagSlotFlags.ExcludeJunkSell),guid
     end
     local location = ItemLocation:CreateFromBagAndSlot(bag,slot)
     return C_Bank.IsItemAllowedInBankType(Enum.BankType.Character,location)
@@ -297,14 +334,16 @@ local function countSupplySlot(s, item, info, bag, slot)
 end
 
 local function ammoBag(bag, family)
-    if family == 1 then return 2 end
-    if family == 2 then return 3 end
     if bag == 0 then return end
+    local kind = family==1 and 2 or family==2 and 3 or nil
     local slot = C_Container.ContainerIDToInventoryID(bag)
     local id = slot and GetInventoryItemID("player", slot)
-    if not id then return end
+    if not id then return kind end
     local _, _, _, _, _, class, sub = C_Item.GetItemInfoInstant(id)
-    if class == 11 then return sub end
+    if class==11 and (sub==2 or sub==3) and (not kind or kind==sub) then
+        return sub,id,slot
+    end
+    return kind
 end
 
 function P.scan(allConsumables, townSlots, db)
@@ -333,9 +372,26 @@ function P.scan(allConsumables, townSlots, db)
         local slots = C_Container.GetContainerNumSlots(bag)
         if slots > 0 then
             local free, family = C_Container.GetContainerNumFreeSlots(bag)
-            local kind = ammoBag(bag, family)
+            local kind,bagID,inv = ammoBag(bag, family)
+            if bagID then s.worn[bagID] = true end
             local matches = kind and kind == s.ammo
             if matches then s.slots = s.slots + slots end
+            if matches and bagID and P.bankOpen and not s.ammoBag then
+                s.ammoBag = {id=bagID,bag=bag,slot=inv}
+            end
+            if bagID and s.ammo and not matches and bag<Enum.BagIndex.ReagentBag then
+                -- Equipped bags aren't loose items. Never add them to stack
+                -- counts, or right-click a packed copy to remove a worn one.
+                local worn = {id=bagID,bag=bag,slot=inv,name=P.itemName(bagID),empty=free==slots}
+                if P.bankOpen and worn.empty and not P.merchantOpen then
+                    local loc = ItemLocation:CreateFromEquipmentSlot(inv)
+                    if not C_Item.IsLocked(loc) and C_Bank.IsItemAllowedInBankType(Enum.BankType.Character,loc) then
+                        worn.guid = C_Item.GetItemGUID(loc)
+                    end
+                end
+                s.wrongBags = s.wrongBags or {}
+                s.wrongBags[#s.wrongBags+1] = worn
+            end
             if not kind and (family or 0) == 0 and bag ~= Enum.BagIndex.ReagentBag then
                 s.generalSlots = s.generalSlots + slots
                 s.free = s.free + free
@@ -370,13 +426,23 @@ function P.scan(allConsumables, townSlots, db)
                             if item.count==n then item.recipe,item.skill=advice,skill
                             elseif item.recipe~=advice then item.recipe=nil end
                         end
-                        if item.junk or ((item.reagent or item.recipe=="Bank for later") and P.bankOpen) then
+                        if item.unusable then
+                            saved = saved or savedGear()
+                            if saved[id] or not C_Container.GetContainerItemQuestInfo then item.unusable=false end
+                        end
+                        if item.junk or item.unusable or (P.bankOpen and (item.reagent or item.wrongAmmo or item.wrongBag
+                            or item.recipe=="Bank for later")) then
                             if C_Container.GetContainerItemQuestInfo then
                                 item.eligibleStacks = item.eligibleStacks or {}
-                                if P.townSlotAllowed(bag,slot,info,item.junk) then
+                                local allowed,guid = P.townSlotAllowed(bag,slot,info,item.junk or item.unusable,item.unusable)
+                                if allowed then
+                                    if guid then
+                                        item.guids = item.guids or {}
+                                        item.guids[guid] = true
+                                    end
                                     item.eligibleStacks[#item.eligibleStacks+1] = n
                                     if townSlots then
-                                        townSlots[#townSlots+1] = {bag=bag,slot=slot,id=id,count=n}
+                                        townSlots[#townSlots+1] = {bag=bag,slot=slot,id=id,count=n,guid=guid}
                                     end
                                 end
                             elseif info.hasNoValue then

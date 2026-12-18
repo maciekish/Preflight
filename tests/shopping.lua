@@ -132,7 +132,11 @@ services.REPAIR.x=.57
 P.navigate(repair)
 assert(calls[3]==.57 and calls[5].title=="Smith" and calls[5].persistent==false)
 P.navigate(junk); assert(calls[5].title=="Innkeeper")
+calls=nil
+P.navigate({key="unusable",on=true}); assert(calls and calls[5].title=="Innkeeper")
 P.navigate(bank); assert(calls[5].title=="Banker")
+calls=nil
+P.navigate({key="wrongAmmo",on=true}); assert(calls and calls[5].title=="Banker")
 calls=nil
 repair.ok=true; junk.on=false
 P.navigate(repair); P.navigate(junk)

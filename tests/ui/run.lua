@@ -1250,6 +1250,23 @@ local function leftoverAmmo(drawer)
     local warning = row("wrongAmmo")
     assert(warning.data.value=="37" and warning.data.hint=="Arrows with a gun")
     assert(warning.tip:find("37x Rough Arrow",1,true))
+    assert(warning.action:IsVisible() and warning.action.disabled,"show a dim stash button away from a bank")
+    assert(warning.action.tip:find("37x Rough Arrow",1,true))
+    local check,execute=P.townAction,P.execute
+    local sent=0
+    P.townAction=function(r) return r.key=="wrongAmmo" and "Stash wrong ammo and bags" end
+    P.execute=function(r,_,action)
+        assert(r.key=="wrongAmmo" and action.icon=="stash" and r.townItems[2512]==37)
+        sent=sent+1
+        return true
+    end
+    db.enabled.confirmActions=true
+    refresh();row("wrongAmmo").action:Click()
+    assert(sent==0 and row("wrongAmmo").action.tip:find("Click again to confirm"))
+    row("wrongAmmo").action:Click()
+    assert(sent==1)
+    P.townAction,P.execute=check,execute
+    refresh()
     warning:Click()
     local toggle = row("wrongAmmo")
     assert(toggle.data.on and toggle.groupKey=="Supplies" and not toggle.modify:IsShown())
@@ -1267,6 +1284,47 @@ local function leftoverAmmo(drawer)
     assert(row("wrongAmmo").data.hint=="Shot with a bow or crossbow")
     bags.items[2516]=nil; refresh(); step(.3)
     if drawer then absent("wrongAmmo") else assert(row("wrongAmmo").data.ok) end
+    local plan,check=P.planAmmo,P.townAction
+    P.planAmmo=function(_,_,_,ammo)
+        ammo.refill={amount=40,name="Sharp Arrow"}
+    end
+    P.townAction=function(r) return r.refill end
+    P.bankOpen,db.enabled.minMax,db.hideReady=true,true,true
+    db.ranges.ammo={warn=190,goal=240}
+    refresh();step(.3)
+    local top=row("ammo")
+    assert(top.data.ok and top.action:IsVisible() and top.action.tip:find("Load 40 × Sharp Arrow"))
+    P.planAmmo,P.townAction,P.bankOpen=plan,check,false
+end
+
+local function gearSale(drawer)
+    setup(drawer)
+    local currency,check,execute,timer=C_CurrencyInfo,P.townAction,P.execute,C_Timer
+    C_CurrencyInfo={GetCoinTextureString=function(n) return n.."c" end}
+    C_Timer={After=function() end}
+    bags.items[215376]={name="Crusader's Mace",count=1,unusable=true,guids={mace=true},price=1257}
+    db.enabled.confirmActions=true
+    refresh();step(.3)
+    local sale=row("unusable")
+    assert(sale.action:IsVisible() and sale.action.disabled and sale.action.tip:find("Crusader's Mace"))
+    assert(sale.waypoint:IsVisible() and sale.waypoint:GetRight()<=sale.action:GetLeft() and text("1257c"))
+    local sent=0
+    P.townAction=function(r) return r.key=="unusable" end
+    P.execute=function(r,_,action)
+        assert(r.key=="unusable" and action.icon=="sell" and action.price==1257)
+        sent=sent+1
+        return true
+    end
+    refresh();row("unusable").action:Click()
+    assert(sent==0 and row("unusable").action.tip:find("Click again to confirm"))
+    row("unusable").action:Click()
+    assert(sent==1)
+    row("unusable"):Click()
+    assert(row("unusable").groupKey=="Town")
+    row("unusable"):Click()
+    panel.settings:Hide();open(1);absent("unusable")
+    assert(db.enabled.unusable==false and db.enabled.junk~=false)
+    C_CurrencyInfo,P.townAction,P.execute,C_Timer=currency,check,execute,timer
 end
 
 local function shopping(drawer)
@@ -1647,6 +1705,7 @@ for _,drawer in ipairs({false,true}) do
     merchant(drawer)
     shopping(drawer)
     leftoverAmmo(drawer)
+    gearSale(drawer)
     docking(drawer)
     departure(drawer,"Alliance")
     departure(drawer,"Horde")

@@ -42,7 +42,7 @@ local function tradable(id)
     return ok and unique == false and (not limit or limit == 0)
 end
 
-local roles = {repair="REPAIR", junk="VENDOR", bank="BANKER"}
+local roles = {repair="REPAIR", junk="VENDOR", unusable="VENDOR", bank="BANKER", wrongAmmo="BANKER"}
 local function destination(row, redraw)
     local role = roles[row.key]
     if role then return P.nearestService(role,redraw) end
@@ -77,6 +77,7 @@ local function serviceTip(row, redraw)
 end
 
 function P.shoppingTips(row, redraw)
+    if row.refill or row.exchange then return end
     if row.ok or not row.on or row.mage or row.crateOnly then return end
     if roles[row.key] then return serviceTip(row,redraw) end
     local vendor, id, auction = destination(row)
@@ -104,6 +105,7 @@ function P.shoppingTips(row, redraw)
 end
 
 function P.navigate(row)
+    if row.refill or row.exchange then return end
     if not row.on or row.ok or row.crateOnly or not canNavigate() then return end
     -- The player may have moved since the list was opened.
     local v = destination(row)

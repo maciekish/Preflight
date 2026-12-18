@@ -1,5 +1,15 @@
 local _, P = ...
 P.translations.esES = {
+    ["Load ammo from bank"] = "Sacar munición",
+    ["Load %d × %s"] = "Cargar %d × %s",
+    ["Swap %s for %s"] = "Cambiar %s por %s",
+    ["Sell unusable gear"] = "Vender equipo no apto",
+    ["White weapons and armor your class can never equip."] = "Armas y armaduras blancas que tu clase nunca podrá equipar.",
+    ["Ammo pouch"] = "Faltriquera de munición",
+    ["Quiver"] = "Carcaj",
+    ["Equipped: %s"] = "Equipado: %s",
+    ["Click again once the equipped bag is empty."] = "Vuelve a hacer clic cuando la bolsa equipada esté vacía.",
+    ["Stash wrong ammo and bags"] = "Guardar munición y bolsas incompatibles",
     ["Combine %d × %s"] = "Combina %d × %s",
     ["Waylaid crates"] = "Cajones extraviados",
     ["Fill: %d"] = "Rellenar: %d",

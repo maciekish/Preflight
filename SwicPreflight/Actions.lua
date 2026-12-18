@@ -1,18 +1,19 @@
 local _, P = ...
 local L = P.L
-local pendingSale, pendingRepair
+local pendingSales, pendingRepair = {},nil
 local repairPrice
 
 local function salePending(row)
+    local pendingSale = pendingSales[row.key]
     if not pendingSale or pendingSale.session ~= P.interaction or GetTime() >= pendingSale.expires then
-        pendingSale = nil
+        pendingSales[row.key] = nil
         return false
     end
     -- Multiple stacks need not leave the bags in the same update.
     for id in pairs(row.townItems or {}) do
         if pendingSale.items[id] then return true end
     end
-    pendingSale=nil
+    pendingSales[row.key]=nil
     return false
 end
 
@@ -53,10 +54,18 @@ end
 -- waypoint click into a purchase just because a merchant opened.
 function P.action(row, db)
     if not row.on or row.mage or row.crateOnly then return end
-    if row.key=="junk" or row.key=="bank" or (row.key=="recipes" and row.townItems) then
-        local sell = row.key=="junk"
-        local title = L(sell and "Sell junk" or (row.key=="recipes" and "Bank recipes" or "Stash reagents"))
+    if row.refill or row.exchange then
+        local text = row.refill and L("Load %d × %s",row.refill.amount,row.refill.name)
+            or L("Swap %s for %s",row.bankBag.name,row.exchange.name)
+        return {icon="stash",tip=text,disabled=not P.townAction(row,db)}
+    end
+    local sell = row.key=="junk" or row.key=="unusable"
+    if sell or row.key=="bank" or (row.key=="recipes" and row.townItems)
+        or (row.key=="wrongAmmo" and not row.ok) then
+        local title = L(row.key=="junk" and "Sell junk" or row.key=="unusable" and "Sell unusable gear" or row.key=="recipes" and "Bank recipes"
+            or row.key=="wrongAmmo" and "Stash wrong ammo and bags" or "Stash reagents")
         local items = row.actionItems or row.depositTip or row.tip
+        if row.emptyFirst then items = items.."\n"..L("Click again once the equipped bag is empty.") end
         local pending = sell and salePending(row)
         if sell and row.saleTotal and not pending then title=title.."  "..C_CurrencyInfo.GetCoinTextureString(row.saleTotal) end
         return {icon=sell and "sell" or "stash",price=sell and row.saleTotal or nil,
@@ -109,7 +118,7 @@ function P.execute(row,db,action)
     end
     local sent = P.runTownAction(row,db)
     if sent and action.icon == "sell" and row.townItems then
-        pendingSale = {items=row.townItems,session=P.interaction,expires=GetTime()+3}
+        pendingSales[row.key] = {items=row.townItems,session=P.interaction,expires=GetTime()+3}
     end
     return sent
 end

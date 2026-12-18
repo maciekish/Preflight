@@ -50,8 +50,11 @@ assert(not P.execute(gear,db,a) and repairs==1)
 a=button(gear); assert(a.disabled and a.pending and not P.priceText({action=a}),"pending repair is not a new quote")
 clock=clock+3; a=button(gear); assert(not a.pending and P.priceText({action=a})=="130c")
 local junk={key="junk",on=true,townItems={[10]=2},saleTotal=349}
+local white={key="unusable",on=true,townItems={[215376]=1},saleTotal=1257}
+a=button(white);assert(a and a.icon=="sell" and P.priceText({action=a})=="1257c")
 a=button(junk); assert(P.priceText({action=a})=="349c")
 assert(P.execute(junk,db,a))
+assert(not button(white).pending,"the gear action must not inherit or cancel the junk guard")
 a=button(junk); assert(a.disabled and a.pending and not P.priceText({action=a}) and not a.tip:find("349c"))
 junk.townItems={[10]=1}; junk.saleTotal=100
 a=button(junk); assert(a.pending and not P.priceText({action=a}))

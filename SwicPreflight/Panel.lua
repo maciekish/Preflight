@@ -297,7 +297,7 @@ function P.panel(db, refresh, open)
                 row.action=P.action(row,db)
                 if row.action then row.action.session=P.interaction end
                 local offer = row.action and row.action.offer
-                row.offerTopUp = row.topUp and (row.conjure or (offer and offer.amount>0))
+                row.offerTopUp = row.topUp and (row.refill or row.conjure or (offer and offer.amount>0))
             end
         end
         local completed

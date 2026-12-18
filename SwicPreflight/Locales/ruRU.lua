@@ -1,5 +1,11 @@
 local _, P = ...
 P.translations.ruRU = {
+    ["Combine %d × %s"] = "Объединить %d × %s",
+    ["Waylaid crates"] = "Потерянные ящики",
+    ["Fill: %d"] = "Заполнить: %d",
+    ["Read the label"] = "Прочитайте этикетку",
+    ["Craft %d × %s"] = "Создайте %d × %s",
+    ["Fill with %d × %s"] = "Положите в ящик %d × %s",
     ["Bank"] = "Банк",
     ["Sell"] = "Продать",
     ["Recipes"] = "Рецепты",

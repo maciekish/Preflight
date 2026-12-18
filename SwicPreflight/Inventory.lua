@@ -148,10 +148,17 @@ local function readItem(s, id, allConsumables)
     -- for other classes, but keep our own even when also used in crafting.
     local users = P.spellReagents[id]
     if users then reagent = s.class and not users[s.class] and class ~= 12 end
+    local crate = P.waylaid[id]
+    if crate then
+        s.crates = s.crates or {}
+        s.crates[#s.crates+1] = id
+        reagent = true
+    end
     local supply = (allConsumables and class == 0) or (not reagent and ((class == 0 and sub == 5) or otherMeals[id]))
     local item = {
         name=name, count=0, stack=stack, reagent=class~=9 and reagent,
-        junk=class~=9 and not users and quality == 0 and price > 0, price=price,
+        crate=crate~=nil, canFill=crate and usable,
+        junk=not crate and class~=9 and not users and quality == 0 and price > 0, price=price,
         recipeSkill=class==9 and (recipeOverrides[id] or recipeSkills[sub]),
         recipeLevel=class==9 and not usable and required,
         gear=s.disenchant and quality >= 2 and quality <= 4 and (class == 2 or class == 4)
@@ -161,7 +168,7 @@ local function readItem(s, id, allConsumables)
         wrongAmmo=s.ammo and class == 6 and (sub == 2 or sub == 3) and sub ~= s.ammo,
         water=usable and (drink or 0) >= s.tier,
         meal=usable and s.mageFood and (meal or 0) >= s.mageFood.tier,
-        supply=supply and bind ~= 4 and not questLabel(id), -- ItemBind.Quest
+        supply=not crate and supply and bind ~= 4 and not questLabel(id), -- ItemBind.Quest
         uncertainFood=s.petFoods and possible and s.petFoods[id]==nil,
         edible=s.petFoods and quality>0 and class~=12 and s.petFoods[id],
     }

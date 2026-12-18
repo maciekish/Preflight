@@ -1,5 +1,11 @@
 local _, P = ...
 P.translations.deDE = {
+    ["Combine %d × %s"] = "Kombinieren: %d × %s",
+    ["Waylaid crates"] = "Verirrte Kisten",
+    ["Fill: %d"] = "Füllen: %d",
+    ["Read the label"] = "Etikett lesen",
+    ["Craft %d × %s"] = "Herstellen: %d × %s",
+    ["Fill with %d × %s"] = "Füllen mit %d × %s",
     ["Bank"] = "Bank",
     ["Sell"] = "Verkaufen",
     ["Recipes"] = "Rezepte",

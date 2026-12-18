@@ -1,5 +1,11 @@
 local _, P = ...
 P.translations.ptBR = {
+    ["Combine %d × %s"] = "Combine %d × %s",
+    ["Waylaid crates"] = "Caixotes perdidos",
+    ["Fill: %d"] = "Encher: %d",
+    ["Read the label"] = "Ler a etiqueta",
+    ["Craft %d × %s"] = "Criar %d × %s",
+    ["Fill with %d × %s"] = "Encher com %d × %s",
     ["Bank"] = "Banco",
     ["Sell"] = "Vender",
     ["Recipes"] = "Receitas",

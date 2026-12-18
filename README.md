@@ -26,6 +26,8 @@ Taking the junk with you? **Right-click the task icon on the left** to snooze it
 
 Hover over a dim action button to see what to buy, bank or sell. At a vendor you can sell junk, repair gear and restock supplies. The line below each action shows the total you’ll pay or receive. Preflight picks the best ammo you can use from that vendor. An amber **!** in the purchase tooltip means it’s an upgrade. At the bank you can stash spare reagents.
 
+Waylaid Crates count as reagents, not consumables. Hover over the reagent row to see which crates to fill, what to craft first using your learned recipes, and which crates to bank for later. Preflight keeps the recommended bundles and their ingredients out of the stash action. It never crafts or fills a crate for you.
+
 Mages can click the spell beside **Conjure Water** or **Conjure Food** to cast their highest learned rank once. Both targets are adjustable.
 
 A price with **≈** is an estimate. Preflight remembers the last price for your supplies and recalculates the total as you pack. Repair estimates include damaged gear in your bags. A live merchant quote always wins.

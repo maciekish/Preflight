@@ -154,3 +154,5 @@ assert(tips(6450):find("updates") and not select(2,tips(6450)))
 assert(select(2,P.shoppingTips({on=true,key="junk"})):find("updates"))
 print=oldPrint
 print("PASS: optional vendor hints, waypoint selection, stale targets and failures")
+
+assert(not select(2,P.shoppingTips({key="bank",on=true,crateOnly=true})),"no banker arrow for ready crates")

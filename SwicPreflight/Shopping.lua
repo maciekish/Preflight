@@ -77,7 +77,7 @@ local function serviceTip(row, redraw)
 end
 
 function P.shoppingTips(row, redraw)
-    if row.ok or not row.on or row.mage then return end
+    if row.ok or not row.on or row.mage or row.crateOnly then return end
     if roles[row.key] then return serviceTip(row,redraw) end
     local vendor, id, auction = destination(row)
     if row.key=="ammo" and vendor and not vendor.auctioneer then return locationTip(vendor) end
@@ -104,7 +104,7 @@ function P.shoppingTips(row, redraw)
 end
 
 function P.navigate(row)
-    if not row.on or row.ok or not canNavigate() then return end
+    if not row.on or row.ok or row.crateOnly or not canNavigate() then return end
     -- The player may have moved since the list was opened.
     local v = destination(row)
     if v then

@@ -924,6 +924,23 @@ do
     ITEM_BIND_QUEST,ITEM_STARTS_QUEST=oldBind,oldStarts
 end
 
+-- Forever marks the same Waylaid Crate as both Consumable / Other and a reagent.
+do
+    reset("HUNTER",30)
+    define(248686,0,8,10,5,1,true)
+    bags[0]={size=9,{248686,1},{117,2},{117,2},{159,3},{118,1},{279950,1},{99001,1},{500,1},{500,1}}
+    scan()
+    eq(rows.foodSlots.value,"8 / 8","Waylaid Crate must not take a consumable slot")
+    eq(rows.foodSlots.tip:find("248686"),nil)
+    eq(rows.bank.tip,"Bank for later: 1x Item 248686")
+    db.enabled.countItems=true
+    bags[0][1][2]=3
+    scan();eq(rows.foodSlots.value,"12 / 8")
+    eq(rows.bank.townItems[248686],3)
+    db.pack={248686};scan()
+    eq(rows.p248686.carried,3);eq(rows.bank.ok,true)
+end
+
 reset("WARRIOR",35)
 bags[0]={size=12}
 for i=1,12 do

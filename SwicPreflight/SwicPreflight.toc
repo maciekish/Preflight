@@ -20,6 +20,7 @@ Locales\ptBR.lua
 Locales\ruRU.lua
 Supplies.lua
 Talents.lua
+Waylaid.lua
 Inventory.lua
 Vendors.lua
 Shopping.lua

@@ -4,7 +4,7 @@ ITEM_MIN_SKILL="Benötigt %1$s (%2$d)"
 ITEM_MIN_LEVEL="Benötigt Stufe %d"
 ITEM_SPELL_KNOWN="Bereits bekannt"
 SwicUI={scalePercent=function() return 75 end}
-for _,file in ipairs({"Language","Supplies","Talents","Inventory","Snooze","Checklist","Town","Actions"}) do
+for _,file in ipairs({"Language","Supplies","Talents","Waylaid","Inventory","Snooze","Checklist","Town","Actions"}) do
     assert(loadfile("SwicPreflight/"..file..".lua"))("SwicPreflight",P)
 end
 local bags, db, calls, merchant, bank, tab, combat, targeting, cursor, repairing
@@ -359,3 +359,137 @@ P.snooze(db,row,nil)
 assert(P.runTownAction(row,db),"deposit once unlocked, loaded and no longer snoozed")
 assert(not recipes().value,"no empty check without recipes")
 print("PASS: learn, bank or sell advice, profession and level changes, holds and fresh bank clicks")
+
+-- Waylaid Crates use one complete bundle. The row, stash preview and
+-- last-moment rescan must agree even as materials arrive or disappear.
+reset()
+bank,P.bankOpen=true,true
+level,profession=35,nil
+local spells={}
+function UnitFactionGroup() return "Horde" end
+function C_Item.GetItemSpell(id)
+    if id==248686 then return "Stock Crate",1247430 end
+end
+function C_Item.GetItemInfo(id)
+    if id==pending then return end
+    if not P.waylaid[id] then return normal(id) end
+    local min=10
+    if id>=248711 or (id>=248695 and id<=248699) then min=35
+    elseif id>=248708 or (id>=248690 and id<=248694) then min=20 end
+    return "Item "..id,"link",1,1,min,"","",5,"",1,0,0,8,0,0,nil,false
+end
+C_SpellBook.IsSpellKnown=function(id) return spells[id]==true end
+local function crates(...)
+    bags={[0]={...}}
+    local _,r=rows()
+    return r
+end
+local herb=248686
+local stale=crates(stack(herb),stack(3356,9),stack(2453,1))
+assert(stale.tip:find("Bank for later: 1x Item 248686") and stale.townItems[herb],"never mix different herbs")
+bags[6]={stack(3356)}
+assert(select(2,rows()).townItems[herb],"bank stock cannot complete a bundle")
+bags[1]={stack(3356)}
+assert(P.runTownAction(stale,db) and #calls==1 and calls[1].id==2453,"new bundle and its crate protected")
+local r=select(2,rows())
+assert(r.tip:find("Fill with 10 × Item 3356") and r.actionItems=="1x Item 2453")
+assert(not r.townItems[herb] and not r.townItems[3356])
+r=crates(stack(herb),stack(3820,10))
+assert(r.crateOnly and not r.ok and not r.townItems and not P.action(r,db) and not P.runTownAction(r,db))
+assert(r.keepOptions[herb])
+P.keepItem(db,r.keepOptions[herb],"logout")
+assert(select(2,rows()).townItems[3820],"held crate does not reserve materials")
+db.snoozes={}
+db.ignored[herb]="Crate";assert(select(2,rows()).townItems[3820]);db.ignored={}
+db.pack={3820};assert(select(2,rows()).townItems[herb],"respect the Pack list");db.pack={}
+pending=3820
+assert(not select(2,rows()).townItems and not P.runTownAction(stale,db))
+pending=nil
+r=crates(stack(herb,2),stack(3356,10))
+assert(r.tip:find("Fill with 10") and r.tip:find("Bank for later: 1x") and not r.townItems,
+    "do not move a whole stack with one fillable crate")
+r=crates(stack(herb),stack(herb),stack(3356,10))
+assert(r.townItems[herb]==1 and P.runTownAction(r,db) and #calls==2 and calls[2].id==herb)
+level=9
+assert(crates(stack(herb),stack(3356,10)).townItems[herb],"respect the crate level")
+level=35
+assert(crates(stack(248549)).tip:find("Read the label"))
+
+-- Having the profession without the recipe is insufficient. A partial
+-- stock of finished bolts reduces the cloth required to complete the set.
+profession=2948
+local fabric=248705
+assert(crates(stack(fabric),stack(2997,2),stack(2592,12)).townItems[fabric])
+spells[2964]=true
+assert(crates(stack(fabric),stack(2997,2),stack(2592,11)).townItems[fabric])
+r=crates(stack(fabric),stack(2997,2),stack(2592,12))
+assert(r.crateOnly and r.tip:find("Craft 4 × Item 2997\nFill with 6 × Item 2997"))
+r=crates(stack(fabric),stack(2592,18),stack(4305,10))
+assert(not r.tip:find("Craft") and r.townItems[2592]==18 and not r.townItems[4305],"finished bundle first")
+r=crates(stack(fabric),stack(248688),stack(2592,20))
+assert(r.townItems[fabric] and not r.townItems[248688] and not r.townItems[2592],"no double-use of wool")
+spells[2963]=true
+r=crates(stack(248684),stack(248702),stack(2589,40),stack(2318,20))
+assert(r.crateOnly and r.tip:find("Fill with 20 × Item 2318") and r.tip:find("Craft 20 × Item 2996")
+    and not P.runTownAction(r,db),"save the linen for bolts and fill Textiles with leather")
+r=crates(stack(248702),stack(248684),stack(2318,20),stack(2589,40))
+assert(r.crateOnly and not r.townItems,"decisions must not depend on slot order")
+profession=nil
+assert(crates(stack(fabric),stack(2592,18)).townItems[fabric],"unlearned tailoring")
+
+profession=2946
+spells={[2657]=true,[3304]=true,[2659]=true}
+r=crates(stack(248703),stack(2770,5),stack(2771,5))
+assert(r.crateOnly and r.tip:find("Craft 5 × Item 2840\nCraft 5 × Item 3576\nCraft 10 × Item 2841"))
+assert(crates(stack(248703),stack(2770,5),stack(2771,4)).townItems[248703])
+spells[3304]=false
+assert(crates(stack(248703),stack(2770,5),stack(2771,5)).townItems[248703])
+profession=2941
+C_TradeSkillUI.GetRecipeInfo=function(id) return {learned=id==12584} end
+r=crates(stack(248707),stack(3577,15))
+assert(r.crateOnly and r.tip:find("Craft 45 × Item 10558"))
+assert(r.tip:find("Missing: Item 5956, Item 6219"),"show missing engineering tools")
+local equip,durability,instant=GetInventoryItemID,GetInventoryItemDurability,C_Item.GetItemInfoInstant
+function GetInventoryItemDurability() end
+C_Item.GetItemInfoInstant=function() end
+function GetInventoryItemID(_,slot) if slot==16 then return 5956 end end
+r=crates(stack(248707),stack(3577,15),stack(6219))
+assert(r.tip:find("Craft 45") and not r.tip:find("Missing"),"carried and equipped tools count")
+GetInventoryItemID,GetInventoryItemDurability,C_Item.GetItemInfoInstant=equip,durability,instant
+level=45
+assert(not crates(stack(248707),stack(3577,15),stack(260811)).tip:find("Missing"))
+level=35
+assert(crates(stack(248707),stack(3577,14)).townItems[248707])
+local professions,info=GetProfessions,GetProfessionInfo
+function GetProfessions() return 1,2 end
+function GetProfessionInfo(i)
+    if i==1 then return "Mining",nil,75,nil,nil,nil,2946 end
+    return info(i)
+end
+spells={[2657]=true,[3922]=true}
+r=crates(stack(248704),stack(2770,14),stack(2840,2),stack(5956))
+assert(r.tip:find("Craft 14 × Item 2840\nCraft 16 × Item 4359\nFill with 16 × Item 4359"))
+assert(not r.townItems,"reserve all ore and bars for the bolts")
+spells[2657]=false
+assert(select(2,rows()).townItems[248704],"cannot smelt the missing bars")
+GetProfessions,GetProfessionInfo=professions,info
+profession=nil
+r=crates(stack(248685),stack(10938,12))
+assert(r.crateOnly and r.tip:find("Combine 12 × Item 10938") and not r.tip:find("Craft"))
+assert(crates(stack(248685),stack(10938,11)).townItems[248685])
+r=crates(stack(herb),stack(210),stack(211),stack(212),stack(213),stack(214),stack(215),
+    stack(216),stack(217),stack(218),stack(219),stack(220))
+assert(r.tip:find("Bank for later: 1x Item 248686"),"keep crate advice visible on a long bank list")
+local types,bundles=0,0
+for crate,choices in pairs(P.waylaid) do
+    if #choices>0 then types=types+1 end
+    for i=1,#choices,2 do
+        local id,n=choices[i],choices[i+1]
+        r=crates(stack(crate),stack(id,n))
+        assert(r.crateOnly and r.tip:find("Fill with "..n.." × Item "..id) and not r.townItems,crate)
+        assert(crates(stack(crate),stack(id,n-1)).townItems[crate],crate)
+        bundles=bundles+1
+    end
+end
+assert(types==30 and bundles==96)
+print("PASS: all 96 Waylaid bundles, crafting, holds, levels and stale bank clicks")

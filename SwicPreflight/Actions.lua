@@ -52,11 +52,11 @@ end
 -- Keep the exact quote behind the visible button. Never turn an old
 -- waypoint click into a purchase just because a merchant opened.
 function P.action(row, db)
-    if not row.on or row.mage then return end
+    if not row.on or row.mage or row.crateOnly then return end
     if row.key=="junk" or row.key=="bank" or (row.key=="recipes" and row.townItems) then
         local sell = row.key=="junk"
         local title = L(sell and "Sell junk" or (row.key=="recipes" and "Bank recipes" or "Stash reagents"))
-        local items = row.actionItems or row.tip
+        local items = row.actionItems or row.depositTip or row.tip
         local pending = sell and salePending(row)
         if sell and row.saleTotal and not pending then title=title.."  "..C_CurrencyInfo.GetCoinTextureString(row.saleTotal) end
         return {icon=sell and "sell" or "stash",price=sell and row.saleTotal or nil,

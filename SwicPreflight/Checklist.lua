@@ -365,6 +365,8 @@ function P.checklist(s, db)
             end
         end
     end
+    local plans = s.crates and bank.on and not loading and P.cratePlans(s,db,keep)
+    local crateTips,bankCrates,fillCount,toBank,split = {},{},0,0,0
     local materials, trash, leftovers, wrongCount = {}, {}, {}, 0
     local gearNames, recipeNames = {}, {}
     for id, v in pairs(s.items) do
@@ -385,11 +387,13 @@ function P.checklist(s, db)
             if dest and n > 0 and not db.ignored[id] then
                 -- Respect reserves in bag order, exactly as the click will.
                 -- A partial surplus still warrants a manual banking reminder.
-                local allowed = n
+                local plan = plans and plans[id]
+                local deposit = plan and plan.left or n
+                local allowed = deposit
                 if v.eligibleStacks then
                     allowed = 0
                     for _,size in ipairs(v.eligibleStacks) do
-                        if allowed+size <= n then allowed = allowed+size end
+                        if allowed+size <= deposit then allowed = allowed+size end
                     end
                 end
                 if v.junk then n = allowed end
@@ -413,6 +417,16 @@ function P.checklist(s, db)
                     dest[#dest+1] = {id=id,tip=v.skill and title.." — "..v.skill or title,
                         order=v.recipe=="Learn" and 1 or (v.recipe=="Bank for later" and 2 or 3)}
                     if v.recipe~="Bank for later" then allowed = 0 end
+                elseif n>0 and v.crate then
+                    if deposit<n then
+                        if id~=248549 then fillCount=fillCount+n-deposit end
+                        if deposit>0 then split=split+1 end
+                        crateTips[#crateTips+1] = v.name.."\n"..table.concat(plan.lines,"\n")
+                    end
+                    if deposit>0 then
+                        toBank=toBank+deposit
+                        bankCrates[#bankCrates+1] = (loading and L("Loading") or L("Bank for later"))..": "..deposit.."x "..v.name
+                    end
                 elseif n>0 then dest[#dest+1] = n .. "x " .. v.name end
                 if allowed > 0 and not loading then
                     row.townItems = row.townItems or {}
@@ -426,10 +440,30 @@ function P.checklist(s, db)
     end
     local function town(row, values)
         local n = #values
-        local description = L("Types: %d", n)
-        status(row, n == 0, n == 0 and L("Clear") or description)
-        if n > 0 then
-            if row==recipes then
+        if row==bank and toBank>0 then
+            -- Never truncate the crate decision in a long list of reagents.
+            table.sort(bankCrates)
+            n = n+#bankCrates
+            bank.depositTip = table.concat(bankCrates,"\n")
+            if #values>0 then bank.depositTip = bank.depositTip.."\n"..listItems(values) end
+        end
+        if row==bank and #crateTips>0 then
+            -- Only actual deposits belong to the stash button and waypoint.
+            local types = n+#crateTips-split
+            bank.crateOnly = n==0
+            if bank.crateOnly then bank.setting,bank.label = bank.label,L("Waylaid crates") end
+            table.sort(crateTips)
+            if n>0 then
+                bank.depositTip = bank.depositTip or listItems(values)
+                crateTips[#crateTips+1]=bank.depositTip
+            end
+            bank.tip = table.concat(crateTips,"\n")
+            local hint = fillCount>0 and L("Fill: %d",fillCount) or L("Read the label")
+            if n>0 then hint = hint.." · "..L("Bank")..": "..n end
+            status(bank,false,L("Types: %d",types),hint)
+        else
+            status(row,n==0,n==0 and L("Clear") or L("Types: %d",n))
+            if row==recipes and n>0 then
                 table.sort(values,function(a,b)
                     if a.order~=b.order then return a.order<b.order end
                     return a.tip<b.tip
@@ -445,9 +479,13 @@ function P.checklist(s, db)
                 end
                 row.hint = table.concat(summary," · ")
                 row.tip = table.concat(values,"\n")
-            else
-                row.tip = listItems(values)
-                row.hint = values[1] .. (n > 1 and ("  + " .. (n-1)) or "")
+            elseif n>0 then
+                row.tip = row.depositTip or listItems(values)
+                if row==bank and toBank>0 then
+                    row.hint = loading and L("Loading") or L("Waylaid crates")..": "..toBank
+                else
+                    row.hint = values[1] .. (n > 1 and ("  + " .. (n-1)) or "")
+                end
             end
         end
         if row.townItems then

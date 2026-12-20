@@ -350,6 +350,81 @@ for _,case in ipairs({{1,159},{5,1179},{15,1205},{25,1708},{35,1645},{45,8766},{
     eq(tier,math.min(45,case[1])); eq(water,case[2])
 end
 
+-- Only stock held through a change of recommendation gets a grace period.
+do
+    define(1205,0,5,15,20); define(1708,0,5,25,20)
+    define(3772,0,5,25,20); define(8077,0,5,35,20)
+    reset("PRIEST",24)
+    db.targets.water=4
+    bags[0]={size=5,{1205,1},{159,20}}
+    bags[1]={size=2,{1205,2}}
+    bags[6]={size=2,{1205,20},{1708,20}}
+    scan(); eq(rows.water.value,"3 / 4")
+    level=25; scan()
+    eq(rows.water.value,"3 / 4","ding keeps the previous drink across stacks")
+    eq(rows.water.vendorItems[1],1708); eq(rows.water.hint,"Get 1 x Item 1708")
+    db.supplyQuotes={[1205]={cost=5,bundle=1,required=15},[1708]={cost=30,bundle=1,required=25}}
+    eq(P.supplyEstimate(rows.water,db),30,"only price the shortfall at the new tier")
+    db=P.defaults(db)
+    bags[0][3]={1708,1}; scan(); eq(rows.water.ok,true,"old and new combine after reload")
+    bags[0][1]=nil; bags[1][1][2]=1; scan()
+    eq(rows.water.value,"2 / 4","consume some old stock")
+    bags[1][1][2]=8; scan(); eq(rows.water.value,"2 / 4","extra old water cannot extend credit")
+    db.enabled.minMax=true; db.ranges.water={warn=2,goal=6}
+    db.pack={1708}; db.targets.p1708=2; scan()
+    eq(rows.water.topUp,true); eq(rows.p1708.ok,false,"pack still needs its exact item")
+    bags[1][1]=nil; scan(); eq(rows.water.ok,false)
+    bags[1][1]={1205,5}; scan()
+    eq(rows.water.value,"1 / 6","old stock cannot return once depleted")
+    level=35; scan(); eq(rows.water.value,"1 / 6","next upgrade keeps only the last tier")
+    level=45; scan(); eq(rows.water.value,"0 / 6","two tiers back no longer qualify")
+
+    reset("PRIEST",24)
+    bags[0]={size=4,{1205,3},{4470,1}}
+    unknown=4470; scan()
+    level=25; unknown=nil; scan()
+    eq(rows.water.value,"3 / 5","unrelated cache miss before upgrade")
+    level=0; scan(); level=25; scan()
+    eq(rows.water.value,"3 / 5","unavailable player level cannot wipe credit")
+    bags[0][1]=nil; unknown=4470; scan()
+    bags[0][1]={1205,3}; unknown=nil; scan()
+    eq(rows.water.value,"0 / 5","unrelated cache miss during depletion")
+
+    reset("SHAMAN",34)
+    bags[0]={size=3,{1708,2},{4791,1}}; scan()
+    level=35; unknown=1708; scan(); eq(model.loading,true)
+    unknown=nil; scan(); eq(rows.water.value,"3 / 5","cold cache and equivalent drink survive upgrade")
+    bags[0][1]=nil; bags[0][2][2]=3; scan()
+    eq(rows.water.value,"1 / 5","credit is per item, not a shared allowance")
+    db.enabled.water=false; bags[0][2]=nil; scan()
+    db.enabled.water=true; bags[0][2]={4791,3}; scan(); eq(rows.water.value,"0 / 5")
+
+    reset("HUNTER",34)
+    bags[0]={size=5,{3772,2},{2288,3},{8077,5},{1205,8}}
+    bags[6]={size=1,{3772,99}}
+    scan(); eq(rows.water.value,"5 / 5","gifted water counts once, only when usable and carried")
+    level=35; scan(); eq(rows.water.value,"10 / 5","gifted water never gets double credit")
+    bags[0][1],bags[0][2],bags[0][3]=nil,nil,nil
+    scan(); eq(rows.water.value,"0 / 5","no lower-tier purchases on a fresh character")
+
+    reset("MAGE",39)
+    recipes={[6127]=true,[990]=true}
+    bags[0]={size=3,{3772,3},{1114,3}}
+    scan(); level=40; scan(); eq(rows.water.conjure,6127)
+    recipes[10138]=true; scan()
+    eq(rows.water.hint,"Conjure 2 × Item 8077","rank changes preserve earlier conjured water")
+    eq(rows.water.conjure,10138); eq(rows.mageFood.conjure,990)
+    eq(P.shoppingTips(rows.water),nil); eq(P.shoppingTips(rows.mageFood),nil)
+    level=49; recipes={}; scan()
+    recipes={[6127]=true,[10138]=true}; scan()
+    eq(rows.water.value,"3 / 5","a cold spellbook cannot replace the highest trained rank")
+    recipes[10138]=nil; scan(); recipes[10138]=true; scan()
+    eq(rows.water.value,"3 / 5","partial spellbook cannot erase grace")
+    bags[0][1]=nil; scan(); eq(rows.water.value,"0 / 5")
+    bags[0][1]={3772,3}; scan(); eq(rows.water.value,"0 / 5","do not keep making weaker water")
+    recipes={}
+end
+
 -- Mage supplies use learned spells, not the innkeeper's tier. Both
 -- ordinary and conjured supplies count, but only if they are usable.
 do
@@ -1204,6 +1279,19 @@ eq(Preflight,otherAddon,"keep the other global")
 eq(SLASH_PREFLIGHT1,"/preflight")
 eq(SLASH_PREFLIGHT2,"/pf")
 eq(SlashCmdList.PREFLIGHT,otherHandler)
+-- Hidden floating checklists must see both the upgrade and exhaustion.
+do
+    reset("PRIEST",24); db.enabled.drawer=false; SwicPreflightDB=db; shown=false
+    bags[0]={size=16,free=15,{1205,4}}
+    fire("PLAYER_LOGIN");fire("PLAYER_ENTERING_WORLD");flush()
+    bags[0][1][2]=5;fire("BAG_UPDATE_DELAYED");flush()
+    level=25;fire("PLAYER_LEVEL_UP",25);flush()
+    eq(shown,false);scan();eq(rows.water.value,"5 / 5","closed panel tracks carried water")
+    bags[0][1]=nil;fire("BAG_UPDATE_DELAYED");flush()
+    bags[0][1]={1205,5};fire("BAG_UPDATE_DELAYED");flush()
+    scan();eq(rows.water.value,"0 / 5","depletion while hidden clears credit")
+    eq(dings,pops,"water tracking is silent")
+end
 -- Exercise clean Forever installs and individually occupied aliases.
 local function checkCommands(long, short, installed)
     local env = setmetatable({
@@ -1226,4 +1314,38 @@ local partial = checkCommands(nil,"/PF")
 eq(partial.SLASH_SWICPREFLIGHT2,"/preflight")
 eq(partial.SLASH_SWICPREFLIGHT3,nil)
 eq(checkCommands("/preflight").SLASH_SWICPREFLIGHT2,"/pf")
+-- Use the real scanner and merchant quote. A gift after the quote
+-- must invalidate a purchase, not just change the next displayed total.
+do
+    reset("PRIEST",24)
+    db.targets.water=4
+    bags[0]={size=6,{1205,3}}; scan()
+    level=25; scan()
+    Enum.PlayerInteractionType={Merchant=5}
+    MERCHANT_HIGH_PRICE_COST=150000
+    MerchantFrame={selectedTab=1,IsShown=function()return true end}
+    C_PlayerInteractionManager={IsInteractingWithNpcOfType=function() return true end}
+    C_MerchantFrame={GetItemInfo=function(id) return {isPurchasable=true,isUsable=true,stackCount=1,numAvailable=-1,price=id*5} end}
+    function GetMerchantNumItems() return 2 end
+    function GetMerchantItemID(n) return n==1 and 1205 or 1708 end
+    function GetMerchantItemMaxStack(n) return 20 end
+    function GetMerchantItemCostInfo() return 0 end
+    function GetMoney() return 1000 end
+    function UnitGUID() return "merchant" end
+    function InRepairMode() return false end
+    function SpellIsTargeting()return false end
+    function GetCursorInfo()return nil end
+    local purchases=0
+    function BuyMerchantItem(id,n) purchases=purchases+1;eq(id,2);eq(n,1) end
+    P.merchantOpen=true;P.interaction={}
+    local first=P.restock(rows.water,db)
+    eq(first.id,1708);eq(first.amount,1);eq(first.price,10)
+    bags[0][2]={2288,2}
+    eq(P.buySupply(rows.water,db,first),false); eq(purchases,0)
+    bags[0][2]=nil;scan()
+    local retry=P.restock(rows.water,db)
+    eq(P.buySupply(rows.water,db,retry),true);eq(purchases,1)
+    eq(P.buySupply(rows.water,db,retry),false);eq(purchases,1)
+    P.merchantOpen=false; P.interaction=nil
+end
 print("PASS: "..assertions.." assertions (including all 9 classes x 60 levels)")

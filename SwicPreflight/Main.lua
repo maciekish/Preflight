@@ -4,6 +4,7 @@ local panel, db, resting, pending, scheduled, waiting
 local lastWarning, warnedAt, approachWarning, wasReady
 local nearby, talking, movement
 local inWorld, hunter = false, false
+local waterClass, waterDirty
 local startMoving, stopMoving
 local talentEvents = {
     PLAYER_TALENT_UPDATE=true, ACTIVE_TALENT_GROUP_CHANGED=true, ACTIVE_COMBAT_CONFIG_CHANGED=true,
@@ -82,8 +83,12 @@ local function refresh(key)
     if not inWorld or not panel then return end
     if pending and not stillRelevant() then pending = nil end
     local visible = tracking()
+    local checkWater = waterDirty
+    waterDirty = nil
     if not visible and not pending and not P.merchantOpen and not next(db.snoozes) then
-        if hunter and UnitExists("pet") then waiting = P.scan(db.enabled.allConsumables,nil,db).pending end
+        if checkWater or (hunter and UnitExists("pet")) then
+            waiting = P.scan(db.enabled.allConsumables,nil,db).pending
+        end
         return
     end
     -- The bar and any reminder share one scan. Only an explicit tab opens it.
@@ -98,7 +103,7 @@ local function refresh(key)
 end
 
 local function schedule()
-    if scheduled or not inWorld or not (pending or P.merchantOpen or tracking() or next(db.snoozes) or (hunter and UnitExists("pet"))) then return end
+    if scheduled or not inWorld or not (waterDirty or pending or P.merchantOpen or tracking() or next(db.snoozes) or (hunter and UnitExists("pet"))) then return end
     scheduled = true
     C_Timer.After(.25, function()
         scheduled = false
@@ -204,7 +209,9 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         SwicPreflightDB = P.defaults(SwicPreflightDB or {})
         db = SwicPreflightDB
         P.snoozeInit(db,refresh)
-        hunter = select(2,UnitClass("player"))=="HUNTER"
+        local class = select(2,UnitClass("player"))
+        hunter = class=="HUNTER"
+        waterClass = class~="WARRIOR" and class~="ROGUE" and class
         P.setLanguage(db.language)
         panel = P.panel(db, refresh, open)
     elseif event == "PLAYER_LEAVING_WORLD" then
@@ -216,6 +223,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         P.merchantOpen, P.bankOpen, P.interaction = false, false, nil
     elseif event == "PLAYER_ENTERING_WORLD" then
         inWorld = true
+        waterDirty = waterClass
         -- PLAYER_LOGOUT also fires for /reload. Forever supplies
         -- isInitialLogin and isReloadingUi here, before the first scan.
         if arg and not message then P.clearSessionSnoozes() end
@@ -229,6 +237,11 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         P.leftGroup(arg)
     elseif not inWorld then
         return
+    elseif waterClass and (event=="BAG_UPDATE_DELAYED" or event=="PLAYER_LEVEL_UP"
+        or (waterClass=="MAGE" and (event=="SPELLS_CHANGED" or event=="LEARNED_SPELL_IN_SKILL_LINE"))) then
+        -- A closed floating checklist still needs to observe depletion.
+        waterDirty = true
+        schedule()
     elseif event=="CHAT_MSG_ADDON" then
         P.receiveVersion(db,arg,message,channel)
     elseif event=="PLAYER_GUILD_UPDATE" or event=="GROUP_JOINED" then
@@ -281,6 +294,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         restChanged()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if (waiting and waiting[arg]) or P.loadingNames[arg] then
+            if waiting and waiting[arg] and waterClass then waterDirty=true end
             P.loadingNames[arg] = nil
             schedule()
         end

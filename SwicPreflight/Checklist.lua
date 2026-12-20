@@ -233,7 +233,7 @@ function P.checklist(s, db)
         end
         if s.mageFood then meal = conjured("mageFood","Conjure Food",s.mageFood,s.meals) end
     elseif s.class ~= "ROGUE" and s.class ~= "WARRIOR" then
-        local tip = L("%s or equivalent, including conjured water. No under-level drinks.", P.itemName(s.water))
+        local tip = L("%s or equivalent. Leftovers from the previous tier and usable conjured water count too.", P.itemName(s.water))
         local feral = s.class=="DRUID" and build and build.feral
         if s.class=="DRUID" then
             tip = tip.."\n"..L("Feral druids skip this by default. Your choice takes priority.")

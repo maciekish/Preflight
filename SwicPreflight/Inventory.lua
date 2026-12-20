@@ -157,7 +157,7 @@ local function readItem(s, id, allConsumables)
         return
     end
     local usable = required <= s.level
-    local drink,meal = P.provisionTiers(id,class)
+    local drink,meal,conjured = P.provisionTiers(id,class)
     local possible = not drink and quality>0 and
         (class==0 and sub==5 or class==7 and sub==8 or otherMeals[id])
     if s.livePet and quality>0 and class~=12 then
@@ -194,7 +194,8 @@ local function readItem(s, id, allConsumables)
         ammo=usable and class == 6 and sub == s.ammo,
         -- Type and level are separate: a high-level arrow is still an arrow.
         wrongAmmo=mismatch and class==6, wrongBag=mismatch and class==11,
-        water=usable and (drink or 0) >= s.tier,
+        drinkTier=usable and drink,
+        water=usable and ((drink or 0) >= s.tier or (conjured and s.class~="MAGE")),
         meal=usable and s.mageFood and (meal or 0) >= s.mageFood.tier,
         supply=not crate and supply and bind ~= 4 and not questLabel(id), -- ItemBind.Quest
         uncertainFood=s.petFoods and possible and s.petFoods[id]==nil,
@@ -346,10 +347,48 @@ local function ammoBag(bag, family)
     return kind
 end
 
+-- Keep one generation of leftovers. Snapshot by item, not slot: splitting
+-- stacks is harmless, and buying weaker water cannot replenish the allowance.
+local function countWater(s,db,level,uncached)
+    local last = db and db.waterStock
+    local credit
+    if last then
+        if s.tier > last.tier then credit = last.current
+        elseif s.tier == last.tier then credit = last.left end
+    end
+    local stock = {tier=s.tier,trained=s.mageWater~=nil,current={},left={}}
+    for id,item in pairs(s.items) do
+        if item.water then
+            s.drinks = s.drinks + item.count
+            if item.drinkTier==s.tier then stock.current[id]=item.count end
+        elseif item.drinkTier and credit and credit[id] then
+            stock.left[id] = math.min(item.count,credit[id])
+            s.drinks = s.drinks + stock.left[id]
+            item.water = true
+        end
+    end
+    if not db or s.class=="WARRIOR" or s.class=="ROGUE" or level<1
+        or C_Container.GetContainerNumSlots(0)==0 then return end
+    -- A spellbook still loading at login can report a lower rank or
+    -- fall back to the innkeeper's tier. Neither is a real upgrade.
+    if last and last.trained and (not s.mageWater or s.tier<last.tier) then return end
+    -- Bag IDs and quantities are available before item descriptions.
+    -- Preserve only those stacks, without declaring them usable yet.
+    for id,n in pairs(uncached) do
+        if credit and credit[id] then
+            stock.left[id] = math.min(n,credit[id])
+        elseif P.provisionTiers(id)==s.tier or (last and last.tier==s.tier and last.current[id]) then
+            stock.current[id] = n
+        end
+    end
+    db.waterStock = stock
+end
+
 function P.scan(allConsumables, townSlots, db)
     local _, class = UnitClass("player")
+    local level,uncached = UnitLevel("player"),{}
     local s = {
-        class=class, level=math.max(1, UnitLevel("player")), skills=professions(),
+        class=class, level=math.max(1, level), skills=professions(),
         condition=100, free=0, generalSlots=0, drinks=0, rounds=0, ammoStack=0, slots=0,
         supplySlots=0, mergeableSlots=0,
         items={}, worn={}, pending={}, poles={},
@@ -406,7 +445,9 @@ function P.scan(allConsumables, townSlots, db)
                     end
                     if id == 211527 then s.sleepingBag = true end
                     local item = s.items[id] or readItem(s, id, allConsumables ~= false)
-                    if item then
+                    if not item then
+                        uncached[id] = (uncached[id] or 0) + n
+                    else
                         item.count = item.count + n
                         -- Binding, bonuses and refund eligibility belong to the
                         -- physical instance. Never infer them from another copy.
@@ -450,7 +491,6 @@ function P.scan(allConsumables, townSlots, db)
                             end
                         end
                         if item.supply then countSupplySlot(s, item, info, bag, slot) end
-                        if item.water then s.drinks = s.drinks + n end
                         if item.meal then s.meals = s.meals + n end
                         if item.ammo then
                             s.rounds = s.rounds + n
@@ -462,6 +502,7 @@ function P.scan(allConsumables, townSlots, db)
             end
         end
     end
+    countWater(s,db,level,uncached)
     -- Compare client counts, not a cached ownership flag: a stale carried
     -- count must not be mistaken for an item in this character's bank.
     -- The bank count may also be available while the bank is closed.

@@ -112,6 +112,8 @@ local mageFood = {
     {level=12, spell=597, id=1113, tier=5, effect=434},
     {level=6, spell=587, id=5349, tier=1, effect=433},
 }
+local conjuredWater = {}
+for _,rank in ipairs(mageWater) do conjuredWater[rank.id] = true end
 local meals,mealSpells = {},{}
 for _,rank in ipairs(mageFood) do
     meals[rank.id],mealSpells[rank.effect] = rank.tier,rank.tier
@@ -133,7 +135,7 @@ function P.mageSupplies(s)
 end
 
 function P.provisionTiers(id, class)
-    if waterIDs[id] then return waterIDs[id] end
+    if waterIDs[id] then return waterIDs[id],nil,conjuredWater[id] end
     if meals[id] then return nil,meals[id] end
     if class == 0 then
         local _, spell = C_Item.GetItemSpell(id)

@@ -32,6 +32,8 @@ At your personal bank, click **Wrong ammo type in bags** to stash mismatched amm
 
 Waylaid Crates count as reagents, not consumables. Hover over the reagent row to see which crates to fill, what to craft first using your learned recipes, and which crates to bank for later. Preflight keeps the recommended bundles and their ingredients out of the stash action. It never crafts or fills a crate for you.
 
+**Drinking water:** when the recommended drink changes, any remaining stock of the previous tier still counts. If you have 3 of 4, you only need one more. Restock suggests the new drink in the vendor’s bundle size. Adding weaker water won’t increase the carryover. Non-Mages can also use any conjured water they’re high enough to drink.
+
 Mages can click the spell beside **Conjure Water** or **Conjure Food** to cast their highest learned rank once. Both targets are adjustable.
 
 A price with **≈** is an estimate. Preflight remembers the last price for your supplies and recalculates the total as you pack. Repair estimates include damaged gear in your bags. A live merchant quote always wins.

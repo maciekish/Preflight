@@ -56,6 +56,17 @@ assert(notice:GetAlpha()>0 and notice:GetAlpha()<1)
 notice:Fire("OnUpdate",.3)
 info:Click()
 assert(not notice:IsShown() and not notice:GetScript("OnUpdate"))
+if UI.bindThemes then
+    local function sync() return wow.find(function(o) return o.data and o.data.key=="themeSync" end) end
+    assert(not sync().data.on)
+    option("default").clean:Click()
+    sync():Click()
+    option("parchment").art:Click()
+    assert(sync().data.on and panel.settings.theme.id=="parchment:art" and db.theme=="default")
+    sync():Click()
+    assert(panel.theme.id=="default" and not sync().data.on)
+    sync():Click()
+end
 option("fms"):Click()
 assert(db.theme=="fms" and panel.settings.theme.id=="fms" and option("fms").data.on)
 assert(option("fms").name.font==UI.instrumentTheme.fonts.title)
@@ -105,9 +116,15 @@ if UI.variants then
 end
 option("parchment"):Click()
 assert(panel.theme.id=="parchment" and panel.settings.theme.id=="parchment")
+-- Filter to a single theme tile so Display reuses that tile, not the
+-- separate global-theme checkbox at the top of the unfiltered page.
+wow.find(function(o) return o.kind=="EditBox" and o:GetWidth()==420 end):SetText("parchment")
+local recycled=option("parchment")
+assert(recycled.sample:IsShown())
 nav("Display")
 local r=wow.find(function(o) return o.data and o.data.key=="drawer" end)
-assert(not r.sample:IsShown() and r.name.font==panel.theme.fonts.body)
+assert(recycled:IsVisible() and not recycled.sample:IsShown() and recycled.name.font==panel.theme.fonts.body)
+assert(r.name.font==panel.theme.fonts.body)
 setup()
 assert(not option("fms") and not db.pilot)
 panel.settings:Hide()

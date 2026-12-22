@@ -77,7 +77,7 @@ local function themeOptions(chosen, follow, classTheme)
 end
 
 function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
-    local model, f, draw, selectPage, submit, clear, link, quantity, hint
+    local model, f, draw, selectPage, submit, clear, link, quantity, hint, sync
     local selected, deleting, jump, jumpGroup = "Display"
     local function toggle(row)
         db.enabled[row.preference or row.key] = not row.on
@@ -133,10 +133,14 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             db.talentBuild = row.buildID
             clear()
             refresh()
+        elseif row.key=="themeSync" then
+            clear()
+            sync:Toggle()
         elseif row.theme then
             clear()
-            db.classTheme = row.classTheme
             local theme = artistic and row.variant or row.theme
+            if sync then return sync:Pick(theme.id,row.classTheme) end
+            db.classTheme = row.classTheme
             host:SetTheme(theme.id)
             f:SetTheme(theme.id)
         elseif row.sound then
@@ -312,7 +316,10 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             groups[#groups+1] = {key="TalentBuild", name="Talent build", rows=talentOptions(model.builds,db.talentBuild)}
         end
         if UI.themes and host.theme then
-            local themes = themeOptions(host.theme.id,db.classTheme,classTheme)
+            local follow = db.classTheme
+            if sync then follow=sync.follow end
+            local themes = themeOptions(host.theme.id,follow,classTheme)
+            if sync then table.insert(themes[1].rows,1,sync:Row()) end
             if db.pilot and UI.instrumentTheme then
                 local theme = UI.instrumentTheme
                 local general = themes[1].rows
@@ -423,5 +430,6 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         elseif index==2 and not self:IsShown() then selectPage("Display")
         elseif self:IsShown() then draw() end
     end
+    if UI.bindThemes then sync=UI.bindThemes(host,f,db,classTheme and classTheme.id) end
     return f
 end

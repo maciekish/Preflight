@@ -23,7 +23,7 @@ With **SwicUI 1.11.0 or later**, turn on **Settings → Theme → Use global the
 
 **Talent build** appears once you unlock dual talents. **Automatic** follows the active slot. Select a named build to pack for that slot while playing another one. Preflight never changes your talents. Each slot can have its own switches and quantities for Class supplies, Drinking water and Pet food. Both inherit your existing choices until you customize them. Professions, town tasks and the Pack list are shared by the character. If you change builds during an edit, the unfinished amount is cancelled.
 
-Find **Language** in the sidebar under Theme. Automatic follows the game language. Choose English, Deutsch, Español, Français, Polski, Português (BR) or Русский to override it per character. Item names, linked items and pet diets come from WoW in the client language. SwicUI supplies the [Inter](https://github.com/rsms/inter) font (static instance, 450) under the [SIL Open Font License](https://github.com/maciekish/SwicUI/blob/main/SwicUI/Media/Inter-OFL.txt).
+Find **Language** in the sidebar under Theme. Automatic follows the game language. Choose English, Deutsch, Español, Français, Polski, Português (BR) or Русский to override it per character. With SwicUI 1.12.0 or later, changing this setting in any compatible addon updates the open checklist too, independently of **Use global theme**. Older versions keep Preflight’s language separate. Item names, linked items and pet diets come from WoW in the client language. SwicUI supplies the [Inter](https://github.com/rsms/inter) font (static instance, 450) under the [SIL Open Font License](https://github.com/maciekish/SwicUI/blob/main/SwicUI/Media/Inter-OFL.txt).
 
 ## Preflight updates
 

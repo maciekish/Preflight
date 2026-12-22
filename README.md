@@ -66,6 +66,6 @@ Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#
 
 Type `/pf` or `/preflight` to open your list. If another addon already uses either command, `/pflight` still works. Left-click the compass for the checklist or right-click for settings. Use `/pflight checks` to search settings and `/pflight pack` to edit your pack list.
 
-Available in English, Deutsch, Español, Français, Polski, Português (BR) and Русский.
+Available in English, Deutsch, Español, Français, Polski, Português (BR) and Русский. With SwicUI 1.12.0 or newer, **Settings → Language** changes the language for all compatible addons on this character.
 
 [Detailed guide](docs/guide.md) · [Report a problem](https://github.com/maciekish/Preflight/issues)

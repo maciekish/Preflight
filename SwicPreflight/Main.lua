@@ -61,8 +61,13 @@ local function tracking()
     return db.enabled.drawer ~= false or panel:IsShown() or (panel.settings and panel.settings:IsShown())
 end
 
+-- A temporary peek has not handled a departure reminder.
+local function checklistOpen()
+    return panel:IsShown() and not (panel.IsPeeking and panel:IsPeeking())
+end
+
 local function stillRelevant()
-    if db.enabled[pending]==false or panel:IsShown() or UnitIsDeadOrGhost("player") or UnitOnTaxi("player") then
+    if db.enabled[pending]==false or checklistOpen() or UnitIsDeadOrGhost("player") or UnitOnTaxi("player") then
         return false
     end
     if pending=="flightMaster" then return talking or nearby==pending end
@@ -95,6 +100,7 @@ local function refresh(key)
     local model = read()
     -- Defer automatic opens, not player input or visible checklist updates.
     if not InCombatLockdown() and shouldRemind(model) then
+        if panel.ClaimDrawer then panel:ClaimDrawer() end
         panel:Display(model, 1, true)
         P.playReminder(db)
     elseif visible then
@@ -126,7 +132,7 @@ end
 
 local function early(key)
     if talking and UnitPosition and not P.travelPosition() then nearby,approachWarning=nil,nil end
-    if not panel:IsShown() and db.enabled[key]~=false and not UnitOnTaxi("player")
+    if not checklistOpen() and db.enabled[key]~=false and not UnitOnTaxi("player")
         and not UnitIsDeadOrGhost("player") then
         pending = key
         refresh()
@@ -168,9 +174,15 @@ local function baseline()
     end
 end
 
-local function open(index)
+local function open(index,peek)
     if not panel then return end
-    pending = nil
+    if not peek then
+        pending = nil
+        if panel.ClaimDrawer and (not index or index==1) then
+            local claimed = panel:ClaimDrawer()
+            if claimed and not index then return end
+        end
+    end
     if not index and panel:IsShown() and not panel:IsDeparting() then panel:Hide(); return end
     panel:Display(read(), index or 1, false)
 end

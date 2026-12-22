@@ -44,7 +44,9 @@ Hover over **ⓘ** for a vendor tip. With [QuestieDB](https://www.curseforge.com
 
 With dual talents, **Settings → Talent build** follows your active build or lets you prepare for another one without switching. Class supplies, pet food and water can have different targets for each build.
 
-The gear opens a separate window for settings and your pack list. Pick a category on the left or search across all settings. Theme names sit on a sample of their own header art.
+The gear opens a separate window for settings and your pack list. Pick a category on the left or search across all settings. Theme names sit on a sample of their own header art. Turn on **Settings → Theme → Use global theme** to follow the last theme picked in any compatible SwicUI addon. Turn it off to restore Preflight’s own theme.
+
+Hover over the bar to peek at the checklist. Move away to close it or click the chevron to keep it open. Prefer click-only? Turn off **Settings → Display → Expand on hover**.
 
 To keep just one item, right-click the task icon on a sale or banking row and choose **Keep an item**. Choose a snooze duration or **Always ignore**. Undo permanent exceptions in **Settings → Town → Ignored items**.
 
@@ -56,7 +58,7 @@ Completed tasks get a green check over their game icon. Prefer the original symb
 
 ## Installation
 
-Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.9.2 or newer for the drawer alignment fix and themed snooze and item menus.
+Download the **Forever ZIP** for [Preflight](https://github.com/maciekish/Preflight/releases/latest) and [SwicUI](https://github.com/maciekish/SwicUI/releases/latest). Extract the `SwicPreflight` and `SwicUI` folders side by side in `_forever_/Interface/AddOns`, then restart the game. Use SwicUI 1.11.0 or newer for shared themes and animated settings pages.
 
 Upgrading from the first Forever beta? [Move your settings first](docs/guide.md#upgrading-from-beta-1).
 

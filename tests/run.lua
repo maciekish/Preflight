@@ -1087,10 +1087,16 @@ end
 local function crossing(value)
     rest=value; fire("PLAYER_UPDATE_RESTING"); flush()
 end
-local lastTab,resets=nil,0
+local lastTab,resets,peeking=nil,0,false
 P.panel=function(_,_,toggle)
     open=toggle
     return {IsShown=function() return shown end,
+        IsPeeking=function() return peeking end,
+        ClaimDrawer=function()
+            local claimed=peeking
+            peeking=false
+            return claimed
+        end,
         IsDeparting=function() return departing end,
         Hide=function() shown,departing=false,false end,
         ResetPosition=function() resets=resets+1 end,
@@ -1114,7 +1120,12 @@ bags[0][1]=nil; combat=false; fire("PLAYER_REGEN_ENABLED"); flush()
 eq(pops,0,"recheck after combat")
 bags[0][1]={999,1}; crossing(true); unknown=999; crossing(false); eq(pops,0)
 eq(latest.loading,true,"pending data does not pop")
+peeking=true; open(1,true)
+eq(shown and peeking,true,"a peek must not consume a pending departure")
 unknown=nil; fire("GET_ITEM_INFO_RECEIVED",999); flush(); eq(pops,1)
+eq(peeking,false,"a real departure reminder stays open after pointer exit")
+peeking=true; SlashCmdList.SWICPREFLIGHT("")
+eq(shown and not peeking,true,"manual open converts a peek to a normal drawer")
 eq(scans,displays,"one scan and display per drawer update")
 shown=false; crossing(true); crossing(false); eq(pops,1,"boundary bounce")
 eq(shown,false,"bounce keeps drawer collapsed")

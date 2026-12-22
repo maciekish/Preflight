@@ -4,7 +4,7 @@
 ## Author: maciekish
 ## X-Curse-Project-ID: 1880597
 ## X-Website: https://github.com/maciekish/Preflight
-## Version: 1.4.1
+## Version: 1.5.0
 ## Dependencies: SwicUI
 ## OptionalDeps: QuestieDB, TomTom
 ## SavedVariablesPerCharacter: SwicPreflightDB

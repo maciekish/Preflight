@@ -256,7 +256,7 @@ function P.panel(db, refresh, open)
     end
     local opts = {
         id="SwicPreflight", title="Preflight - Always ready", brand="P R E F L I G H T", background=media.."Horizon",
-        drawerBackground=media.."DrawerHorizon", sideDrawers=true,
+        drawerBackground=media.."DrawerHorizon", sideDrawers=true, hoverExpand=true,
         icon=media.."Compass", minimapTip="Left-click: checklist. Right-click: settings.",
         closeTip="Close until the next departure. Open again with /pflight.",
         standalone=true, tabs={"Checklist","Settings","Pack list"}, translate=L,

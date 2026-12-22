@@ -823,6 +823,55 @@ local function departure(drawer,faction)
     UnitFactionGroup = previous
 end
 
+local function drawerHover()
+    setup(true)
+    assert(panel.options.hoverExpand and not panel.settings.options.hoverExpand)
+    absent("expandOnHover")
+    open(2)
+    if not panel.ClaimDrawer then
+        absent("expandOnHover")
+        return
+    end
+    for _,lang in ipairs(P.languages) do
+        P.setLanguage(lang[1])
+        refresh()
+        local control = row("expandOnHover").data
+        local tip = "Point at the bar to open the checklist until you move away."
+        assert(control.on and control.label==P.L("Expand on hover") and control.tip==P.L(tip))
+        if lang[1]~="enUS" then
+            assert(control.label~="Expand on hover" and control.tip~=tip)
+        end
+    end
+    row("expandOnHover"):Click()
+    assert(db.enabled.expandOnHover==false and not row("expandOnHover").data.on)
+    setup(true,false,db)
+    open(2)
+    assert(not row("expandOnHover").data.on and row("drawer").data.on)
+    local bar,overBar,overList=panel.bar,true,false
+    local driver=assert(bar.hoverDriver)
+    function bar:IsMouseOver() return overBar end
+    function panel:IsMouseOver() return overList end
+    panel:Hide()
+    bar:Fire("OnEnter")
+    driver:Fire("OnUpdate",.25)
+    assert(not panel:IsShown() and not driver:GetScript("OnUpdate"))
+    row("expandOnHover"):Click()
+    assert(db.enabled.expandOnHover and row("expandOnHover").data.on)
+    panel.settings:Hide()
+    bar:Fire("OnEnter")
+    driver:Fire("OnUpdate",.25)
+    step(.25)
+    assert(panel:IsPeeking() and panel:IsShown() and row("water"))
+    overBar,overList=false,true
+    driver:Fire("OnUpdate",1)
+    assert(panel:IsPeeking() and not panel:IsClosing())
+    overList=false
+    driver:Fire("OnUpdate",.4)
+    step(.25)
+    assert(not panel:IsShown() and not panel:IsPeeking())
+end
+drawerHover()
+
 local function taskIcons()
     setup(false)
     if not panel.theme or not panel.theme.sizes.badgeCheck then return end

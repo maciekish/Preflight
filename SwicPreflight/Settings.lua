@@ -312,6 +312,16 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
     end
     local function categories()
         local groups = P.sections(editable(model[2]),true)
+        if host.ClaimDrawer then
+            for _,group in ipairs(groups) do
+                if group.key=="Display" then
+                    table.insert(group.rows,2,{key="expandOnHover",label=L("Expand on hover"),
+                        tip=L("Point at the bar to open the checklist until you move away."),
+                        on=db.enabled.expandOnHover~=false})
+                    break
+                end
+            end
+        end
         if model.builds and #model.builds>1 then
             groups[#groups+1] = {key="TalentBuild", name="Talent build", rows=talentOptions(model.builds,db.talentBuild)}
         end

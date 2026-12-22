@@ -79,6 +79,16 @@ end
 function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
     local model, f, draw, selectPage, submit, clear, link, quantity, hint, sync
     local selected, deleting, jump, jumpGroup = "Display"
+    local packHint = "Link or ID, e.g. 2x 279950   •   Enter to add"
+    local function applyLanguage(code,initial)
+        if initial and db.language==code then return end
+        local showHint = hint and hint:GetText()==L(packHint)
+        db.language = code
+        P.setLanguage(code)
+        if showHint then hint:SetText(L(packHint)) end
+        if not initial then refresh() end
+    end
+    local pickLanguage = UI.bindLanguage and UI.bindLanguage("SwicPreflight",db.language,applyLanguage) or applyLanguage
     local function toggle(row)
         db.enabled[row.preference or row.key] = not row.on
         if row.key == "drawer" then host:SetDrawer(db.enabled.drawer) end
@@ -149,11 +159,9 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
             clear()
             refresh()
         elseif row.language then
-            db.language = row.code
-            P.setLanguage(db.language)
             f:ResetScroll()
+            pickLanguage(row.code)
             clear()
-            refresh()
         else toggle(row) end
     end
     local function describe(row)
@@ -288,7 +296,7 @@ function P.settingsWindow(db,refresh,host,showMinimap,classTheme)
         link:SetText("")
         quantity:SetText("1")
         hint:SetTextColor(unpack(colors.dim))
-        hint:SetText(L("Link or ID, e.g. 2x 279950   •   Enter to add"))
+        hint:SetText(L(packHint))
     end
 
     -- Add controls only in Settings, never a second checklist task.

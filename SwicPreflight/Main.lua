@@ -5,13 +5,14 @@ local lastWarning, warnedAt, approachWarning, wasReady
 local nearby, talking, movement
 local inWorld, hunter = false, false
 local waterClass, waterDirty
+local shopping
 local startMoving, stopMoving
 local talentEvents = {
     PLAYER_TALENT_UPDATE=true, ACTIVE_TALENT_GROUP_CHANGED=true, ACTIVE_COMBAT_CONFIG_CHANGED=true,
     TRAIT_CONFIG_UPDATED=true, TRAIT_CONFIG_LIST_UPDATED=true,
 }
 
-local function read()
+local function read(visit)
     local state = P.scan(db.enabled.allConsumables,nil,db)
     waiting = state.pending
     local model=P.checklist(state, db)
@@ -27,7 +28,7 @@ local function read()
     end
     if P.merchantOpen then
         P.learnRepair(state,db)
-        P.learnSupplies(model,db,state)
+        return model, P.learnSupplies(model,db,state,visit)
     end
     return model
 end
@@ -75,6 +76,19 @@ local function stillRelevant()
     return pending==(IsResting() and "enter" or "exit")
 end
 
+local function drawerOpen()
+    return checklistOpen() and not panel:IsClosing()
+end
+
+-- A visit starts empty while the merchant loads. The first match grants
+-- ownership of the drawer until the player takes it back or the visit ends.
+local function endShopping()
+    if shopping and next(shopping) and db.enabled.drawer~=false and drawerOpen() and not panel:IsDeparting() then
+        panel:Slide(panel:GetHeight(),0)
+    end
+    shopping = nil
+end
+
 local function refresh(key)
     if inWorld and key=="updates" then P.updateSharing(db,true) end
     if inWorld and (key=="flightMaster" or key=="cityExit") then
@@ -96,14 +110,23 @@ local function refresh(key)
         end
         return
     end
-    -- The bar and any reminder share one scan. Only an explicit tab opens it.
-    local model = read()
+    local owned = shopping and next(shopping)~=nil
+    if shopping and (db.enabled.drawer==false or owned~=drawerOpen()) then
+        shopping = nil
+    end
+    local model,needed = read(shopping)
     -- Defer automatic opens, not player input or visible checklist updates.
-    if not InCombatLockdown() and shouldRemind(model) then
+    local remind = not InCombatLockdown() and shouldRemind(model)
+    if remind or (needed and not owned) then
+        if remind then shopping = nil end
         if panel.ClaimDrawer then panel:ClaimDrawer() end
         panel:Display(model, 1, true)
-        P.playReminder(db)
+        if remind then P.playReminder(db) end
     elseif visible then
+        if shopping and owned and not needed and not model.loading then
+            endShopping()
+            shopping = {} -- A fresh shortage can reopen it; manual dismissal cannot.
+        end
         panel:Display(model)
     end
 end
@@ -177,6 +200,7 @@ end
 local function open(index,peek)
     if not panel then return end
     if not peek then
+        if not index or index==1 then shopping=nil end
         pending = nil
         if panel.ClaimDrawer and (not index or index==1) then
             local claimed = panel:ClaimDrawer()
@@ -228,6 +252,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         panel = P.panel(db, refresh, open)
     elseif event == "PLAYER_LEAVING_WORLD" then
         inWorld = false
+        endShopping()
         P.updateSharing(db,false)
         stopMoving()
         nearby,talking,pending = nil,nil,nil
@@ -293,9 +318,13 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel)
         schedule()
     elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" or
         event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED" then
+        endShopping()
         P.interaction = {}
         P.merchantOpen = event == "MERCHANT_SHOW"
         P.bankOpen = event == "BANKFRAME_OPENED"
+        if P.merchantOpen and db.enabled.drawer~=false and (not panel:IsShown() or panel:IsClosing()) then
+            shopping = {}
+        end
         -- A quick close or another addon's auto-repair can beat the
         -- coalesced refresh. Sample now and retry when stock is populated.
         if P.merchantOpen and inWorld and not InCombatLockdown() then read() end

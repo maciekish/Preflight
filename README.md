@@ -24,6 +24,8 @@ Taking the junk with you? **Right-click the task icon on the left** to snooze it
 
 ## While you’re in town
 
+The drawer opens silently when a vendor stocks a supply you’re missing. It closes when you’ve cleared those checks or leave the vendor. If you opened it yourself, it stays open. Nothing is bought automatically.
+
 Hover over a dim action button to see what to buy, bank or sell. At a vendor you can sell junk, repair gear and restock supplies. The line below each action shows the total you’ll pay or receive. Preflight picks the best ammo you can use from that vendor. An amber **!** in the purchase tooltip means it’s an upgrade. At the bank you can stash spare reagents.
 
 **Sell unusable gear** is separate from gray junk. It lists white weapons and armor your class can never equip. A low-level Hunter keeps mail, and a Paladin keeps plate. Not having trained a weapon yet never makes it a sale candidate. Review the items and total before clicking at a merchant.

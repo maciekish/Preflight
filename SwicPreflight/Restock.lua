@@ -103,23 +103,38 @@ local function priceKey(row,s)
     return row.key=="water" and s.water or row.id
 end
 
--- Save only the last usable bundle price, never a merchant index, purchase
--- limit or held quantity. Include completed rows and visits with the UI shut.
-function P.learnSupplies(model,db,s)
-    if not atMerchant() then return end
-    for _,row in ipairs(model[1]) do
-        local key = supply(row,db) and priceKey(row,s)
-        local item = key and bestStock(row,s)
-        if item then
-            db.supplyQuotes = db.supplyQuotes or {}
-            db.supplyQuotes[key] = {cost=item.cost,bundle=item.bundle,stack=item.stack,required=item.required}
-        end
-    end
-end
-
 local function bundlesNeeded(row,goal,held,size)
     local round = row.warn and math.floor or math.ceil
     return round(math.max(0,goal-held)/size)
+end
+
+-- Keep prices for estimates, but only live stock can open a drawer.
+-- Remember matches for this visit: a sold-out stack or a refresh between
+-- the purchase and BAG_UPDATE_DELAYED is not a completed check.
+function P.learnSupplies(model,db,s,visit)
+    local live = atMerchant()
+    if not live and not visit then return end
+    local needed = false
+    for _,row in ipairs(model[1]) do
+        local key = supply(row,db) and priceKey(row,s)
+        -- Profession supplies have no quick-buy button. They still count
+        -- for a visit, without changing what Preflight offers to buy.
+        local need = visit and not model.loading and not row.ok and
+            (key or (row.section=="Trades" and row.goal and row.id))
+        local item = live and (key or need) and bestStock(row,s)
+        if item and key then
+            db.supplyQuotes = db.supplyQuotes or {}
+            db.supplyQuotes[key] = {cost=item.cost,bundle=item.bundle,stack=item.stack,required=item.required}
+        end
+        if need then
+            if item then
+                local goal,held = target(row,db,s,item)
+                if bundlesNeeded(row,goal,held,item.bundle)>0 then visit[row.key]=need end
+            end
+            if visit[row.key]==need then needed = true end
+        end
+    end
+    return needed
 end
 
 function P.supplyEstimate(row,db)

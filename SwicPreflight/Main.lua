@@ -6,7 +6,7 @@ local nearby, talking, movement
 local inWorld, hunter = false, false
 local waterClass, waterDirty
 local shopping
-local startMoving, stopMoving
+local startMoving, stopMoving, speedPending
 local talentEvents = {
     PLAYER_TALENT_UPDATE=true, ACTIVE_TALENT_GROUP_CHANGED=true, ACTIVE_COMBAT_CONFIG_CHANGED=true,
     TRAIT_CONFIG_UPDATED=true, TRAIT_CONFIG_LIST_UPDATED=true,
@@ -89,6 +89,14 @@ local function endShopping()
     shopping = nil
 end
 
+-- Forever can restrict movement speed on landing or during combat.
+-- Never compare a secret number. A movement event supersedes the retry.
+local function resumeMovement()
+    local speed = GetUnitSpeed("player")
+    speedPending = issecretvalue and issecretvalue(speed)
+    if not speedPending and type(speed)=="number" and speed>0 then startMoving() end
+end
+
 local function refresh(key)
     if key=="partyRoles" then P.partyRoles(db,inWorld) end
     if inWorld and key=="updates" then P.updateSharing(db,true) end
@@ -96,8 +104,8 @@ local function refresh(key)
         if db.enabled.flightMaster==false and db.enabled.cityExit==false then
             stopMoving()
             nearby = nil
-        elseif GetUnitSpeed("player")>0 then
-            startMoving()
+        else
+            resumeMovement()
         end
     end
     if not inWorld or not panel then return end
@@ -164,6 +172,7 @@ local function early(key)
 end
 
 stopMoving = function()
+    speedPending = nil
     if movement then movement:Cancel(); movement=nil end
 end
 
@@ -180,6 +189,7 @@ local function sample()
 end
 
 startMoving = function()
+    speedPending = nil
     if movement or not UnitPosition or UnitOnTaxi("player") then return end
     if db.enabled.flightMaster==false and db.enabled.cityExit==false then return end
     sample()
@@ -194,7 +204,7 @@ local function baseline()
         local key,_,same = P.approach(db.enabled,true)
         nearby = key
         if not same then approachWarning=nil end
-        if GetUnitSpeed("player")>0 then startMoving() end
+        resumeMovement()
     end
 end
 
@@ -294,12 +304,14 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel, newRole)
         or event=="PLAYER_ROLES_ASSIGNED" then
         P.partyRoles(db,true)
     elseif event=="PLAYER_REGEN_ENABLED" then
+        if speedPending then resumeMovement() end
         P.partyRoles(db,true)
         schedule()
     elseif event=="PLAYER_STARTED_MOVING" then
         startMoving()
     elseif event=="PLAYER_STOPPED_MOVING" then
-        if movement then sample(); stopMoving() end
+        if movement then sample() end
+        stopMoving()
     elseif event=="PLAYER_CONTROL_LOST" then
         stopMoving()
         nearby,talking=nil,nil

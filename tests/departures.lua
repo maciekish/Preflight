@@ -364,3 +364,22 @@ move(-8833,460,nil);assert(chimes==7 and not shown)
 move(-8833,470,nil)
 assert(chimes==8 and shown,"no elevation at Stormwind must use planar distance too")
 fire("PLAYER_STOPPED_MOVING")
+
+-- A restricted number still has type "number" in Forever. Treat 7 as
+-- secret here: a type check alone would incorrectly start the ticker.
+local restricted=true
+function issecretvalue(value) return restricted and value==7 end
+reset(); speed=7
+fire("PLAYER_CONTROL_LOST"); fire("PLAYER_CONTROL_GAINED")
+assert(not tick and not shown,"do not infer motion from restricted speed")
+settingsRefresh("cityExit"); settingsRefresh("flightMaster")
+assert(not tick,"switches must not compare restricted speed")
+fire("PLAYER_STARTED_MOVING"); assert(tick,"a movement event is sufficient")
+fire("PLAYER_STOPPED_MOVING"); assert(not tick)
+fire("PLAYER_CONTROL_GAINED")
+restricted=false
+fire("PLAYER_REGEN_ENABLED")
+assert(tick,"recover after combat without a second movement event")
+fire("PLAYER_STOPPED_MOVING"); speed=0
+fire("PLAYER_CONTROL_GAINED"); assert(not tick)
+print("PASS: restricted movement speed, settings and recovery")

@@ -25,6 +25,7 @@ Inventory.lua
 Vendors.lua
 Shopping.lua
 Updates.lua
+PartyRoles.lua
 Notice.lua
 Snooze.lua
 Checklist.lua

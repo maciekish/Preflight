@@ -119,6 +119,7 @@ function GetUnitSpeed() return 0 end
 SlashCmdList={}
 P.defaults=function(d) d.enabled=d.enabled or {drawer=false,exit=false}; return d end
 P.setLanguage=function() end
+P.partyRoles=function() end
 P.updateSharing=function() end
 P.resetTalents=function() end
 P.scan=function() scans=scans+1; return {pending={}} end

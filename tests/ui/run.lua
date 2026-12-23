@@ -389,6 +389,11 @@ local function settings(drawer)
     db.pack = {279950}
     open(2)
     local search = field(420)
+    assert(not row("partyRoles").data.on)
+    row("partyRoles"):Click()
+    assert(db.enabled.partyRoles and row("partyRoles").data.on)
+    row("partyRoles"):Click()
+    assert(db.enabled.partyRoles==false and not row("partyRoles").data.on)
     for _,key in ipairs({"flightMaster","cityExit","updates"}) do
         assert(row(key).data.on and db.enabled[key]~=false)
         row(key):Click(); assert(db.enabled[key]==false and not row(key).data.on)

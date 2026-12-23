@@ -131,6 +131,8 @@ function P.checklist(s, db)
     add("Display", "cityExit", L("Near city exits"), L("Show missing checks on the way out of a capital, before leaving rest."), true)
     add("Display", "enter", L("Show on entering rest"), L("Also open in town or when logging in rested."), false)
     add("Display", "hide", L("Auto-close when clear"), L("Play the takeoff animation and collapse the checklist when the last task clears."), true)
+    add("Display", "partyRoles", L("Auto-assign party roles"),
+        L("As leader, assign roles by primary talents on join or promotion. Keep manual changes. Skip ties and Feral."),false)
     add("Display", "updates", L("Preflight updates"),
         L("Share versions with guild and group members. Show a brief notice at login, never a checklist task."),true)
     add("Town", "confirmActions", L("Confirm actions"), L("Click twice to buy, sell, repair or bank items."), false)

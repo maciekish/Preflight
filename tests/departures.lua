@@ -48,7 +48,8 @@ local root = os.getenv("SWICUI_DIR") or "../SwicUI"
 local wow=dofile(root.."/tests/wow.lua")
 wow.loadAddon(root.."/SwicUI","SwicUI")
 function CreateFrame()
-    return {SetScript=function(_,_,fn) event=fn end,RegisterEvent=function(_,e) registered[e]=true end}
+    return {SetScript=function(_,_,fn) event=fn end,RegisterEvent=function(_,e) registered[e]=true end,
+        RegisterUnitEvent=function(_,e,unit) assert(unit=="player"); registered[e]=true end}
 end
 SlashCmdList={}
 local P=wow.loadAddon("SwicPreflight","SwicPreflight")
@@ -383,3 +384,90 @@ assert(tick,"recover after combat without a second movement event")
 fire("PLAYER_STOPPED_MOVING"); speed=0
 fire("PLAYER_CONTROL_GAINED"); assert(not tick)
 print("PASS: restricted movement speed, settings and recovery")
+
+-- Portable rest can lose its aura before the Zzz change arrives. Observe both
+-- outputs: swallowing the sound alone would still interrupt the player.
+local instance,auras,blocked="none",{}
+function IsInInstance() return instance~="none",instance end
+C_UnitAuras={GetPlayerAuraBySpellID=function(id)
+    if blocked then error("aura access restricted") end
+    return auras[id]
+end}
+local function rest(value)
+    resting=value
+    fire("PLAYER_UPDATE_RESTING")
+    flush()
+end
+local function quiet(n,why)
+    assert(not shown and chimes==n,why)
+end
+local function camp(id)
+    auras[id]={}
+    rest(true)
+    auras[id]=nil
+    rest(false)
+end
+reset()
+-- Finish the earlier town visit without generating a reminder.
+db.enabled.exit=false; rest(false); db.enabled.exit=true
+local n=chimes
+camp(1331671)
+quiet(n,"sleeping bag must not chime or open")
+for _,id in ipairs({1289723,1229739}) do
+    reset(); camp(id); quiet(n,"campfire must not chime or open")
+end
+rest(true);rest(false)
+assert(shown and chimes==n+1,"camp must not consume the next real departure")
+n=chimes; reset()
+-- A delayed aura may only appear after sitting. Never rescan bags on aura updates.
+rest(true)
+local reads=scans
+auras[1289723]={}; fire("UNIT_AURA","player"); flush()
+assert(scans==reads,"aura-only update must not read the bags")
+auras={}; fire("UNIT_AURA","player"); clock=clock+75
+rest(false); quiet(n,"lost camp aura followed by departure")
+-- These buffs can persist for hours or reach a nearby inn.
+auras={[429959]={},[1229741]={},[1283391]={}}
+rest(true); rest(false)
+assert(shown and chimes==n+1,"nearby smoke and lasting buffs are not a camp visit")
+n=chimes; reset(); auras={}
+for _,kind in ipairs({"party","raid"}) do
+    instance=kind; blocked=true; combat=true
+    rest(true); rest(false)
+    combat=false; blocked=false;fire("PLAYER_REGEN_ENABLED");flush()
+    quiet(n,"no delayed instance alert")
+end
+-- Crossing an instance boundary may change both IsResting and IsInInstance.
+rest(true); fire("PLAYER_LEAVING_WORLD")
+instance="none"; resting=false; fire("PLAYER_ENTERING_WORLD");flush()
+quiet(n,"leaving a dungeon while rested")
+rest(true);fire("PLAYER_LEAVING_WORLD")
+instance="party"; resting=false; fire("PLAYER_ENTERING_WORLD");flush()
+quiet(n,"zoning into a dungeon must not pop a queued departure")
+-- Zoning from rested to rested must not carry the camp flag into an inn.
+rest(true);fire("PLAYER_LEAVING_WORLD")
+instance="none";fire("PLAYER_ENTERING_WORLD");flush()
+rest(false)
+assert(shown and chimes==n+1,"inn departure after a dungeon")
+n=chimes;reset()
+db.enabled.enter=true
+resting=true; fire("PLAYER_UPDATE_RESTING")
+auras[1331671]={};fire("UNIT_AURA","player");flush()
+quiet(n,"late sleeping bag aura overrides opt-in arrival")
+auras={};rest(false);quiet(n,"sleeping bag exit")
+db.enabled.campReminders=true;db.enabled.enter=false
+camp(1331671)
+assert(shown and chimes==n+1,"explicitly restored camp alerts")
+n=chimes;reset();db.enabled.exit=false
+camp(1289723);quiet(n,"camp switch cannot enable a disabled direction")
+db.enabled.exit=true;db.enabled.campReminders=false
+-- A secret result or failed query is not proof of portable rest.
+restricted=true; auras[1331671]=7
+rest(true);blocked=true;fire("UNIT_AURA","player");rest(false)
+assert(shown and chimes==n+1,"unreadable auras must not disable ordinary departures")
+restricted=false;blocked=false;auras={}
+n=chimes;reset()
+combat=true;rest(true)
+auras[1229739]={};combat=false;fire("PLAYER_REGEN_ENABLED");flush()
+auras={};rest(false);quiet(n,"recover campsite detection after combat")
+print("PASS: portable rest, dungeon transitions, delayed and restricted auras, independent inn alerts")

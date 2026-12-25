@@ -1,6 +1,7 @@
 local _, P = ...
 local events = CreateFrame("Frame")
 local panel, db, resting, pending, scheduled, waiting
+local campRest
 local lastWarning, warnedAt, approachWarning, wasReady
 local nearby, talking, movement
 local inWorld, hunter = false, false
@@ -73,6 +74,7 @@ local function stillRelevant()
     end
     if pending=="flightMaster" then return talking or nearby==pending end
     if pending=="cityExit" then return nearby==pending end
+    if campRest and not db.enabled.campReminders then return false end
     return pending==(IsResting() and "enter" or "exit")
 end
 
@@ -149,9 +151,33 @@ local function schedule()
     end)
 end
 
-local function restChanged()
+-- The sleeping bag's Resting aura and both Welcoming Campfire variants
+-- can vanish before Zzz does. Remember them only for this rest. Nearby
+-- smoke reaches inns, and the earned XP and camp buffs travel with you.
+local campAuras = {1331671, 1289723, 1229739}
+local function noteCamp()
+    if not resting or campRest or InCombatLockdown() then return end
+    local lookup = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+    if not lookup or (C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret()) then return end
+    for _,id in ipairs(campAuras) do
+        local ok,aura = pcall(lookup,id)
+        if ok and not (issecretvalue and issecretvalue(aura)) and aura then
+            campRest = true
+            return
+        end
+    end
+end
+
+local function restChanged(world)
     P.snoozeRest()
     local now = not not IsResting()
+    -- Zoning can replace one rested location with another, or remove
+    -- rest on either side of a dungeon portal. Auras may be hidden there.
+    if now and (world or not resting) then campRest = nil end
+    if IsInInstance then
+        local inside,kind = IsInInstance()
+        if inside and (kind=="party" or kind=="raid") then campRest = true end
+    end
     if resting ~= now then
         resting = now
         local direction = now and "enter" or "exit"
@@ -159,6 +185,7 @@ local function restChanged()
         if configured == nil then configured = direction == "exit" end
         pending = configured and direction or nil
     end
+    noteCamp()
     schedule()
 end
 
@@ -282,7 +309,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel, newRole)
         P.resetTalents()
         -- Establish a baseline at login; never infer an exit from a reload.
         if resting == nil then resting = false end
-        restChanged()
+        restChanged(true)
     elseif event=="GROUP_LEFT" then
         if db and arg==LE_PARTY_CATEGORY_HOME then P.partyRoles(db,false,true) end
         P.leftGroup(arg)
@@ -304,6 +331,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel, newRole)
         or event=="PLAYER_ROLES_ASSIGNED" then
         P.partyRoles(db,true)
     elseif event=="PLAYER_REGEN_ENABLED" then
+        noteCamp()
         if speedPending then resumeMovement() end
         P.partyRoles(db,true)
         schedule()
@@ -358,6 +386,8 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel, newRole)
         if P.merchantOpen then schedule() end
     elseif event == "PLAYER_UPDATE_RESTING" then
         restChanged()
+    elseif event == "UNIT_AURA" then
+        noteCamp()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if (waiting and waiting[arg]) or P.loadingNames[arg] then
             if waiting and waiting[arg] and waterClass then waterDirty=true end
@@ -371,6 +401,7 @@ events:SetScript("OnEvent", function(_, event, arg, message, channel, newRole)
     end
 end)
 for event in pairs(talentEvents) do events:RegisterEvent(event) end
+if events.RegisterUnitEvent then events:RegisterUnitEvent("UNIT_AURA","player") end
 for _, event in ipairs({
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "MERCHANT_UPDATE", "PLAYER_MONEY",
     "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
